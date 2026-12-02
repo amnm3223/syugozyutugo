@@ -1,0 +1,1077 @@
+    <title>主語・述語マスター！20かいのおしろ</title>
+    <!-- Tailwind CSSの読み込み -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (丸ゴシック体) の読み込み -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+    <!-- Tone.js (効果音用) の読み込み -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Canvas Confetti (紙吹雪エフェクト用) の読み込み -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <!-- Firebase SDK (進捗データの保存用) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // グローバルへ公開してメインスクリプトから利用できるようにする
+        window.FirebaseModules = { initializeApp, getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, getFirestore, doc, getDoc, setDoc };
+    </script>
+
+    <style>
+        body {
+            font-family: 'Zen Maru Gothic', sans-serif;
+            background-color: #FFFBEB; /* やさしいクリーム色 */
+            background-image: radial-gradient(#FDE68A 2px, transparent 2px);
+            background-size: 32px 32px;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* ふりがな（ルビ）のスタイル調整 */
+        ruby {
+            ruby-align: center;
+        }
+        rt {
+            font-size: 0.55em;
+            color: #4B5563;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        /* 選択肢ボタンの文字がガタガタにならないようにベースラインと高さを揃える */
+        .choice-btn {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 6px 0 #D1D5DB;
+            min-height: 4.5rem;
+            line-height: 2.2;
+        }
+        .choice-btn:active:not(:disabled) {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #D1D5DB;
+        }
+
+        .action-btn {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 6px 0 #D97706;
+        }
+        .action-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #D97706;
+        }
+
+        /* ポップアップアニメーション */
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            70% { transform: scale(1.05); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop-in {
+            animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* キャラクターのふわふわアニメーション */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+
+        /* すごろくのコマがぴょんと跳ねるアニメーション */
+        @keyframes hop {
+            0%, 100% { transform: translateY(0) scale(1); }
+            40% { transform: translateY(-14px) scale(1.15); }
+            70% { transform: translateY(-4px) scale(0.95); }
+        }
+        .animate-hop {
+            animation: hop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* カスタムスクロールバー（お城マップ用） */
+        .castle-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .castle-scroll::-webkit-scrollbar-track {
+            background: #FEF3C7;
+            border-radius: 9999px;
+        }
+        .castle-scroll::-webkit-scrollbar-thumb {
+            background: #F59E0B;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-3 sm:p-4 text-gray-800">
+
+    <!-- メインコンテナ -->
+    <div id="app-container" class="w-full max-w-2xl bg-white rounded-3xl shadow-xl border-4 border-amber-300 overflow-hidden relative">
+        
+        <!-- ヘッダー（進捗とスコア表示） -->
+        <header id="game-header" class="hidden bg-amber-400 px-4 sm:px-6 py-3 flex items-center justify-between text-white font-bold">
+            <div class="flex items-center space-x-2">
+                <button onclick="returnToCastle()" class="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1 rounded-full text-xs sm:text-sm shadow-sm transition cursor-pointer">
+                    🏰 おしろへ
+                </button>
+                <span class="bg-white text-amber-600 px-3 py-1 rounded-full text-xs sm:text-base shadow-sm font-black">
+                    <span id="header-floor-num">1</span>かい（<span id="question-number">1</span>/<span id="total-questions">10</span>）
+                </span>
+            </div>
+            <div class="flex items-center space-x-1 sm:space-x-2">
+                <div id="stars-container" class="flex space-x-0.5 text-sm sm:text-lg">
+                    <!-- 星アイコンが動的に入ります -->
+                </div>
+            </div>
+            <button onclick="toggleSound()" id="sound-btn" class="bg-amber-500 hover:bg-amber-600 p-2 rounded-full transition cursor-pointer" aria-label="おとのきりかえ">
+                🔊
+            </button>
+        </header>
+
+        <!-- 1. スタート＆20階のお城マップ画面 -->
+        <section id="start-screen" class="p-5 sm:p-8 text-center flex flex-col items-center">
+            <div class="flex items-center justify-between w-full mb-2">
+                <span id="save-status-badge" class="bg-emerald-100 text-emerald-700 font-bold px-3 py-1 rounded-full text-xs sm:text-sm">
+                    💾 きろくを よみこみちゅう...
+                </span>
+                <button onclick="toggleSound()" id="sound-btn-start" class="bg-amber-100 hover:bg-amber-200 text-amber-800 px-3 py-1 rounded-full text-sm font-bold transition cursor-pointer">
+                    🔊 おと：ON
+                </button>
+            </div>
+
+            <div class="inline-block bg-amber-100 text-amber-800 font-bold px-4 py-1 rounded-full text-xs sm:text-sm mb-1">
+                しょうがく2<ruby>年生<rt>ねんせい</rt></ruby> こくご・ぜん200もん
+            </div>
+            <h1 class="text-2xl sm:text-4xl font-black text-amber-500 tracking-tight mb-2 drop-shadow-sm">
+                🏰 しゅご・じゅつごの おしろ！
+            </h1>
+
+            <!-- 現在の位置ステータスカード -->
+            <div class="w-full bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-3 sm:p-4 mb-4 flex items-center justify-between shadow-sm">
+                <div class="flex items-center space-x-3 text-left">
+                    <div class="text-4xl sm:text-5xl animate-float">🦉</div>
+                    <div>
+                        <p class="text-xs sm:text-sm font-bold text-gray-500">いまの ばしょ</p>
+                        <p class="text-lg sm:text-2xl font-black text-amber-600">
+                            <span id="current-floor-display">1</span>かい に いるよ！
+                        </p>
+                        <p class="text-xs sm:text-sm font-bold text-gray-600">
+                            クリアした かい：<span id="cleared-count-display" class="text-emerald-600 font-black">0</span> / 20かい
+                        </p>
+                    </div>
+                </div>
+                <button onclick="startCurrentFloor()" id="main-start-btn" class="action-btn bg-amber-500 hover:bg-amber-400 text-white text-base sm:text-xl font-black py-3 px-5 sm:px-7 rounded-2xl cursor-pointer shrink-0">
+                    <span id="start-btn-floor">1</span>かいに<br class="sm:hidden">ちょうせん！ 🚀
+                </button>
+            </div>
+
+            <!-- 20階建てのお城タワーマップ（20階が一番上、1階が一番下） -->
+            <div class="w-full bg-sky-100/70 border-3 border-sky-300 rounded-2xl p-3 mb-4 relative">
+                <div class="flex items-center justify-between text-xs sm:text-sm font-black text-sky-800 mb-2 px-1">
+                    <span>👑 20かい（ちょうじょう）めざして のぼろう！</span>
+                    <span>1かい 10もん</span>
+                </div>
+                <div id="castle-tower-container" class="castle-scroll max-h-64 sm:max-h-72 overflow-y-auto space-y-2 pr-1">
+                    <!-- 20階〜1階のフロアカードがJSで動的に生成されます -->
+                </div>
+            </div>
+
+            <!-- ミニ解説＆リセットボタン -->
+            <div class="w-full flex flex-col sm:flex-row items-center justify-between gap-2 text-xs sm:text-sm bg-gray-50 rounded-xl p-3 border border-gray-200">
+                <div class="text-left font-bold text-gray-600">
+                    <span class="text-rose-600">■しゅご</span>＝だれが・なにが ／ <span class="text-blue-600">■じゅつご</span>＝どうする・どんなだ
+                </div>
+                <button onclick="openResetModal()" class="text-gray-400 hover:text-rose-500 underline font-bold cursor-pointer shrink-0">
+                    さいしょから やりなおす
+                </button>
+            </div>
+        </section>
+
+        <!-- 2. クイズ画面 -->
+        <section id="quiz-screen" class="hidden p-4 sm:p-8">
+            <!-- ステージタイトル＆難易度バッジ -->
+            <div class="flex items-center justify-between mb-3">
+                <span id="stage-title-badge" class="bg-amber-100 text-amber-800 font-black px-3 py-1 rounded-xl text-xs sm:text-sm">
+                    1かい：はじまりの へや
+                </span>
+                <span id="stage-level-stars" class="text-xs sm:text-sm font-bold text-amber-600">
+                    むずかしさ：★☆☆☆☆
+                </span>
+            </div>
+
+            <!-- すごろく進捗マップ（10マス） -->
+            <div class="mb-5 bg-emerald-50/80 border-2 border-emerald-200 rounded-2xl p-3 sm:p-4">
+                <div class="flex items-center justify-between text-xs sm:text-sm font-bold text-emerald-700 mb-2 px-1">
+                    <span>🚩 スタート</span>
+                    <span>あと <span id="remaining-steps" class="text-base sm:text-lg font-black text-amber-600">10</span> もん せいかいで つぎの かいへ！</span>
+                    <span>🪜 つぎの<ruby>階<rt>かい</rt></ruby></span>
+                </div>
+                <div id="sugoroku-track" class="relative flex items-center justify-between px-1 sm:px-2 py-2">
+                    <!-- マス目とコマがJSで動的に生成されます -->
+                </div>
+            </div>
+
+            <!-- 問題文の指示 -->
+            <div class="text-center mb-4">
+                <span id="question-badge" class="inline-block px-4 py-1.5 rounded-full text-white font-black text-base sm:text-lg shadow-sm mb-2">
+                    <!-- 「しゅご」をえらぼう！ など -->
+                </span>
+                <h2 id="question-instruction" class="text-lg sm:text-2xl font-black text-gray-800">
+                    <!-- 指示文 -->
+                </h2>
+            </div>
+
+            <!-- 対象の文章カード -->
+            <div class="bg-amber-50 border-4 border-amber-200 rounded-2xl p-5 sm:p-7 mb-5 text-center shadow-inner relative">
+                <p id="target-sentence" class="text-xl sm:text-3xl font-black text-gray-800 leading-loose tracking-wide">
+                    <!-- 対象文 -->
+                </p>
+            </div>
+
+            <!-- 選択肢ボタンエリア -->
+            <div id="choices-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-4">
+                <!-- 選択肢ボタンが動的に入ります -->
+            </div>
+
+            <!-- 3. 解説エリア（回答後に表示） -->
+            <div id="explanation-box" class="hidden mt-5 rounded-2xl p-4 sm:p-6 border-4 animate-pop-in">
+                <div class="flex items-center space-x-3 mb-3">
+                    <span id="result-icon" class="text-4xl sm:text-5xl">⭕</span>
+                    <div>
+                        <h3 id="result-title" class="text-xl sm:text-3xl font-black">
+                            だいせいかい！
+                        </h3>
+                        <p id="result-subtitle" class="text-xs sm:text-base font-bold opacity-90"></p>
+                    </div>
+                </div>
+
+                <!-- わかりやすい文の分解解説 -->
+                <div class="bg-white/90 rounded-xl p-3 sm:p-4 mb-4 space-y-2 border border-gray-200">
+                    <div id="visual-breakdown" class="text-base sm:text-xl font-bold leading-relaxed pb-2 border-b border-gray-200">
+                        <!-- 色分けされた文 -->
+                    </div>
+                    <p id="explanation-text" class="text-sm sm:text-lg font-bold text-gray-700 leading-relaxed pt-1">
+                        <!-- 詳細な説明 -->
+                    </p>
+                </div>
+
+                <button onclick="nextQuestion()" id="next-btn" class="action-btn w-full bg-amber-500 hover:bg-amber-400 text-white text-lg sm:text-2xl font-black py-3.5 px-6 rounded-2xl cursor-pointer">
+                    つぎの もんだいへ ➔
+                </button>
+            </div>
+        </section>
+
+        <!-- 4. ステージ結果画面（10問終了ごと） -->
+        <section id="result-screen" class="hidden p-6 sm:p-10 text-center flex flex-col items-center">
+            <div id="result-trophy" class="text-7xl sm:text-8xl mb-3 animate-float">🏆</div>
+            <h2 id="result-floor-heading" class="text-2xl sm:text-4xl font-black text-amber-500 mb-2">
+                1かい ちょうせん けっか！
+            </h2>
+            <p id="result-floor-sub" class="text-base sm:text-xl font-bold text-gray-600 mb-5">
+                10もん せいかいで つぎの かいへ すすめるよ！
+            </p>
+
+            <div class="bg-amber-50 border-4 border-amber-200 rounded-3xl p-5 sm:p-6 w-full mb-6">
+                <p class="text-sm sm:text-lg font-bold text-gray-600 mb-1">この かいの せいせき</p>
+                <div class="text-4xl sm:text-6xl font-black text-amber-600 mb-3">
+                    <span id="final-score">10</span> <span class="text-xl sm:text-3xl text-gray-700">/ 10もん せいかい！</span>
+                </div>
+                <p id="final-message" class="text-base sm:text-xl font-black text-rose-500 leading-relaxed">
+                    やったね！10もん ぜんもん せいかい！つぎの かいへ のぼろう！
+                </p>
+            </div>
+
+            <!-- 全20階クリア時の特別メッセージバナー -->
+            <div id="grand-master-banner" class="hidden w-full bg-gradient-to-r from-yellow-100 via-amber-100 to-yellow-100 border-4 border-amber-400 rounded-3xl p-6 mb-6 shadow-lg animate-pop-in">
+                <div class="text-5xl mb-2">👑🎊🎉</div>
+                <p class="text-xl sm:text-2xl font-black text-amber-800 leading-relaxed">
+                    君は主語述語マスターだ！<br>
+                    先生へ全部クリアしたことを報告しに行こう！
+                </p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3 w-full justify-center">
+                <button onclick="handleResultPrimaryAction()" id="result-primary-btn" class="action-btn bg-amber-500 hover:bg-amber-400 text-white text-lg sm:text-2xl font-black py-4 px-8 rounded-2xl cursor-pointer">
+                    つぎの かいへ すすむ！ 🪜
+                </button>
+                <button onclick="returnToCastle()" class="bg-gray-200 hover:bg-gray-300 text-gray-700 text-base sm:text-xl font-black py-4 px-6 rounded-2xl cursor-pointer transition">
+                    🏰 おしろの ぜんたいを みる
+                </button>
+            </div>
+        </section>
+
+        <!-- リセット確認用カスタムモーダル（confirm()の代わり） -->
+        <div id="reset-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-3xl p-6 max-w-sm w-full text-center border-4 border-amber-300 shadow-2xl animate-pop-in">
+                <div class="text-5xl mb-3">🦉💦</div>
+                <h3 class="text-xl font-black text-gray-800 mb-2">きろくを けしますか？</h3>
+                <p class="text-sm font-bold text-gray-600 mb-6">
+                    いままで のぼった おしろの きろくが 1かいからに もどります。ほんとうに いいですか？
+                </p>
+                <div class="flex gap-3">
+                    <button onclick="closeResetModal()" class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 font-black py-3 rounded-xl cursor-pointer">
+                        やめる
+                    </button>
+                    <button onclick="confirmResetProgress()" class="flex-1 bg-rose-500 hover:bg-rose-600 text-white font-black py-3 rounded-xl cursor-pointer">
+                        けす
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 全200問（20階 × 10問）の自動構築データベース
+        //    すべて小学1・2年生までに習う漢字のみを使用
+        // ==========================================
+        const stageNames = [
+            "1かい：はじまりの へや",
+            "2かい：みどりの にわ",
+            "3かい：あおぞらの ろうか",
+            "4かい：こどもの 広場",
+            "5かい：図書室の へや",
+            "6かい：おんがくの へや",
+            "7かい：どうぶつの にわ",
+            "8かい：おいしい キッチン",
+            "9かい：はるの お花ばたけ",
+            "10かい：まん中の てんぼうだい",
+            "11かい：なつの うみの へや",
+            "12かい：あきの もみじの へや",
+            "13かい：ふゆの ゆきの へや",
+            "14かい：ほしぞらの へや",
+            "15かい：ふしぎな もり",
+            "16かい：めいたんていの へや",
+            "17かい：かぜの とう",
+            "18かい：にじの かいだん",
+            "19かい：おうさまの まえの へや",
+            "20かい：マスターの ちょうじょう"
+        ];
+
+        // 200問のベースとなる多彩な文パターン（小学1・2年漢字のみ）
+        // 階が上がるごとに「短い文」→「修飾語がつく文」→「主語が文の途中にある文」→「ひっかけが多い長い文」へと難易度が上がります
+        const rawQuestionsPool = [
+            // --- レベル1（1〜4階向け：基本の短い文・まっすぐな文） ---
+            { s: 'わたしは <ruby>英語<rt>えいご</rt></ruby>を べんきょうするのが すきです。', t: 'subject', c: ['わたしは', '<ruby>英語<rt>えいご</rt></ruby>を', 'べんきょうするのが', 'すきです'], sub: 'わたしは', pred: 'すきです', exp: '「だれが」すきなのかを みると、「わたしは」が しゅごで、「すきです」が じゅつごになるよ！' },
+            { s: '<ruby>犬<rt>いぬ</rt></ruby>が <ruby>走<rt>はし</rt></ruby>る。', t: 'subject', c: ['<ruby>犬<rt>いぬ</rt></ruby>が', '<ruby>走<rt>はし</rt></ruby>る', 'ねこが', 'あるく'], sub: '<ruby>犬<rt>いぬ</rt></ruby>が', pred: '<ruby>走<rt>はし</rt></ruby>る', exp: '「なにが」<ruby>走<rt>はし</rt></ruby>るのかな？「<ruby>犬<rt>いぬ</rt></ruby>が」が しゅごだよ。' },
+            { s: '<ruby>空<rt>そら</rt></ruby>が <ruby>青<rt>あお</rt></ruby>い。', t: 'predicate', c: ['<ruby>空<rt>そら</rt></ruby>が', '<ruby>青<rt>あお</rt></ruby>い', '<ruby>雲<rt>くも</rt></ruby>が', '<ruby>白<rt>しろ</rt></ruby>い'], sub: '<ruby>空<rt>そら</rt></ruby>が', pred: '<ruby>青<rt>あお</rt></ruby>い', exp: '<ruby>空<rt>そら</rt></ruby>が「どんなだ」を あらわす「<ruby>青<rt>あお</rt></ruby>い」が じゅつごだよ。' },
+            { s: '<ruby>花<rt>はな</rt></ruby>が さく。', t: 'subject', c: ['<ruby>花<rt>はな</rt></ruby>が', 'さく', '<ruby>木<rt>き</rt></ruby>が', 'ちる'], sub: '<ruby>花<rt>はな</rt></ruby>が', pred: 'さく', exp: '「なにが」さくのかな？「<ruby>花<rt>はな</rt></ruby>が」が しゅごだね！' },
+            { s: '<ruby>鳥<rt>とり</rt></ruby>が とぶ。', t: 'predicate', c: ['<ruby>鳥<rt>とり</rt></ruby>が', 'とぶ', '<ruby>魚<rt>さかな</rt></ruby>が', 'およぐ'], sub: '<ruby>鳥<rt>とり</rt></ruby>が', pred: 'とぶ', exp: '<ruby>鳥<rt>とり</rt></ruby>が「どうする」のかを いう「とぶ」が じゅつごだよ。' },
+            { s: '<ruby>雨<rt>あめ</rt></ruby>が ふる。', t: 'subject', c: ['<ruby>雨<rt>あめ</rt></ruby>が', 'ふる', '<ruby>雪<rt>ゆき</rt></ruby>が', 'やむ'], sub: '<ruby>雨<rt>あめ</rt></ruby>が', pred: 'ふる', exp: '「なにが」ふるのかな？「<ruby>雨<rt>あめ</rt></ruby>が」が しゅごだよ！' },
+            { s: '<ruby>山<rt>やま</rt></ruby>が <ruby>高<rt>たか</rt></ruby>い。', t: 'predicate', c: ['<ruby>山<rt>やま</rt></ruby>が', '<ruby>高<rt>たか</rt></ruby>い', '<ruby>川<rt>かわ</rt></ruby>が', '<ruby>長<rt>なが</rt></ruby>い'], sub: '<ruby>山<rt>やま</rt></ruby>が', pred: '<ruby>高<rt>たか</rt></ruby>い', exp: '<ruby>山<rt>やま</rt></ruby>が「どんなだ」を いう「<ruby>高<rt>たか</rt></ruby>い」が じゅつごだよ。' },
+            { s: '<ruby>弟<rt>おとうと</rt></ruby>が わらう。', t: 'subject', c: ['<ruby>弟<rt>おとうと</rt></ruby>が', 'わらう', '<ruby>兄<rt>あに</rt></ruby>が', 'なく'], sub: '<ruby>弟<rt>おとうと</rt></ruby>が', pred: 'わらう', exp: '「だれが」わらうのかな？「<ruby>弟<rt>おとうと</rt></ruby>が」が しゅごだよ！' },
+            { s: '<ruby>月<rt>つき</rt></ruby>が <ruby>出<rt>で</rt></ruby>る。', t: 'predicate', c: ['<ruby>月<rt>つき</rt></ruby>が', '<ruby>出<rt>で</rt></ruby>る', '<ruby>星<rt>ほし</rt></ruby>が', 'ひかる'], sub: '<ruby>月<rt>つき</rt></ruby>が', pred: '<ruby>出<rt>で</rt></ruby>る', exp: '<ruby>月<rt>つき</rt></ruby>が「どうする」のかを いう「<ruby>出<rt>で</rt></ruby>る」が じゅつごだよ。' },
+            { s: 'ねこが ねむる。', t: 'subject', c: ['ねこが', 'ねむる', '<ruby>犬<rt>いぬ</rt></ruby>が', 'おきる'], sub: 'ねこが', pred: 'ねむる', exp: '「なにが」ねむるのかな？「ねこが」が しゅごだよ！' },
+
+            // --- レベル2（5〜8階向け：くわしくする言葉が少し入った文） ---
+            { s: 'かわいい <ruby>犬<rt>いぬ</rt></ruby>が <ruby>元気<rt>げんき</rt></ruby>に <ruby>走<rt>はし</rt></ruby>る。', t: 'subject', c: ['かわいい', '<ruby>犬<rt>いぬ</rt></ruby>が', '<ruby>元気<rt>げんき</rt></ruby>に', '<ruby>走<rt>はし</rt></ruby>る'], sub: '<ruby>犬<rt>いぬ</rt></ruby>が', pred: '<ruby>走<rt>はし</rt></ruby>る', exp: '「かわいい」は <ruby>犬<rt>いぬ</rt></ruby>を くわしくしているだけ。「<ruby>犬<rt>いぬ</rt></ruby>が」が しゅごだよ！' },
+            { s: '<ruby>空<rt>そら</rt></ruby>の <ruby>雲<rt>くも</rt></ruby>が とても <ruby>白<rt>しろ</rt></ruby>い。', t: 'predicate', c: ['<ruby>空<rt>そら</rt></ruby>の', '<ruby>雲<rt>くも</rt></ruby>が', 'とても', '<ruby>白<rt>しろ</rt></ruby>い'], sub: '<ruby>雲<rt>くも</rt></ruby>が', pred: '<ruby>白<rt>しろ</rt></ruby>い', exp: '<ruby>雲<rt>くも</rt></ruby>が「どんなだ」を あらわす「<ruby>白<rt>しろ</rt></ruby>い」が じゅつごだよ。' },
+            { s: '<ruby>弟<rt>おとうと</rt></ruby>は <ruby>毎日<rt>まいにち</rt></ruby> <ruby>牛乳<rt>ぎゅうにゅう</rt></ruby>を のみます。', t: 'predicate', c: ['<ruby>弟<rt>おとうと</rt></ruby>は', '<ruby>毎日<rt>まいにち</rt></ruby>', '<ruby>牛乳<rt>ぎゅうにゅう</rt></ruby>を', 'のみます'], sub: '<ruby>弟<rt>おとうと</rt></ruby>は', pred: 'のみます', exp: '<ruby>弟<rt>おとうと</rt></ruby>は「どうする」のかを みると、「のみます」が じゅつごだよ！' },
+            { s: '<ruby>赤<rt>あか</rt></ruby>い りんごが テーブルに あります。', t: 'subject', c: ['<ruby>赤<rt>あか</rt></ruby>い', 'りんごが', 'テーブルに', 'あります'], sub: 'りんごが', pred: 'あります', exp: '「なにが」あるのかを かんがえよう！「りんごが」が しゅごだよ。' },
+            { s: '<ruby>朝<rt>あさ</rt></ruby>から <ruby>小鳥<rt>ことり</rt></ruby>が <ruby>楽<rt>たの</rt></ruby>しそうに <ruby>歌<rt>うた</rt></ruby>う。', t: 'predicate', c: ['<ruby>朝<rt>あさ</rt></ruby>から', '<ruby>小鳥<rt>ことり</rt></ruby>が', '<ruby>楽<rt>たの</rt></ruby>しそうに', '<ruby>歌<rt>うた</rt></ruby>う'], sub: '<ruby>小鳥<rt>ことり</rt></ruby>が', pred: '<ruby>歌<rt>うた</rt></ruby>う', exp: '<ruby>小鳥<rt>ことり</rt></ruby>が「どうする」のかを さがすと、「<ruby>歌<rt>うた</rt></ruby>う」が じゅつごになるよ！' },
+            { s: '<ruby>姉<rt>あね</rt></ruby>は <ruby>あたらしい<rt></rt></ruby> <ruby>本<rt>ほん</rt></ruby>を <ruby>読<rt>よ</rt></ruby>みます。', t: 'subject', c: ['<ruby>姉<rt>あね</rt></ruby>は', 'あたらしい', '<ruby>本<rt>ほん</rt></ruby>を', '<ruby>読<rt>よ</rt></ruby>みます'], sub: '<ruby>姉<rt>あね</rt></ruby>は', pred: '<ruby>読<rt>よ</rt></ruby>みます', exp: '「だれが」<ruby>読<rt>よ</rt></ruby>むのかな？「<ruby>姉<rt>あね</rt></ruby>は」が しゅごだよ！' },
+            { s: '<ruby>冷<rt>つめ</rt></ruby>たい <ruby>水<rt>みず</rt></ruby>が コップに 入っています。', t: 'subject', c: ['<ruby>冷<rt>つめ</rt></ruby>たい', '<ruby>水<rt>みず</rt></ruby>が', 'コップに', '入っています'], sub: '<ruby>水<rt>みず</rt></ruby>が', pred: '入っています', exp: '「なにが」入っているのかな？「<ruby>水<rt>みず</rt></ruby>が」が しゅごだよ！' },
+            { s: '<ruby>黄色<rt>きいろ</rt></ruby>い ちょうが <ruby>花<rt>はな</rt></ruby>に とまる。', t: 'predicate', c: ['<ruby>黄色<rt>きいろ</rt></ruby>い', 'ちょうが', '<ruby>花<rt>はな</rt></ruby>に', 'とまる'], sub: 'ちょうが', pred: 'とまる', exp: 'ちょうが「どうする」のかを みると、「とまる」が じゅつごだね。' },
+            { s: '<ruby>父<rt>ちち</rt></ruby>は <ruby>車<rt>くるま</rt></ruby>を <ruby>ていねいに<rt></rt></ruby> あらう。', t: 'subject', c: ['<ruby>父<rt>ちち</rt></ruby>は', '<ruby>車<rt>くるま</rt></ruby>を', 'ていねいに', 'あらう'], sub: '<ruby>父<rt>ちち</rt></ruby>は', pred: 'あらう', exp: '「だれが」あらうのかな？「<ruby>父<rt>ちち</rt></ruby>は」が しゅごだよ！' },
+            { s: '<ruby>子<rt>こ</rt></ruby>どもたちが こうていで <ruby>元気<rt>げんき</rt></ruby>よく あそぶ。', t: 'predicate', c: ['<ruby>子<rt>こ</rt></ruby>どもたちが', 'こうていで', '<ruby>元気<rt>げんき</rt></ruby>よく', 'あそぶ'], sub: '<ruby>子<rt>こ</rt></ruby>どもたちが', pred: 'あそぶ', exp: '<ruby>子<rt>こ</rt></ruby>どもたちが「どうする」のかを さがすと、「あそぶ」が じゅつごだよ。' },
+
+            // --- レベル3（9〜14階向け：主語が文の途中にある・修飾語が多い文） ---
+            { s: '<ruby>公園<rt>こうえん</rt></ruby>で <ruby>友<rt>とも</rt></ruby>だちと わたしは あそんだ。', t: 'subject', c: ['<ruby>公園<rt>こうえん</rt></ruby>で', '<ruby>友<rt>とも</rt></ruby>だちと', 'わたしは', 'あそんだ'], sub: 'わたしは', pred: 'あそんだ', exp: 'ぶんの とちゅうに しゅごが ある パターン！「わたしは」が しゅごだよ。' },
+            { s: 'あの <ruby>大<rt>おお</rt></ruby>きな <ruby>学校<rt>がっこう</rt></ruby>は <ruby>図書室<rt>としょしつ</rt></ruby>が あります。', t: 'predicate', c: ['あの', '<ruby>大<rt>おお</rt></ruby>きな', '<ruby>学校<rt>がっこう</rt></ruby>は', 'あります'], sub: '<ruby>学校<rt>がっこう</rt></ruby>は', pred: 'あります', exp: '<ruby>学校<rt>がっこう</rt></ruby>は「どうだ（ある）」を いっているね！「あります」が じゅつごだよ。' },
+            { s: 'きのう <ruby>買<rt>か</rt></ruby>った えんぴつが とても <ruby>短<rt>みじか</rt></ruby>い。', t: 'subject', c: ['きのう', '<ruby>買<rt>か</rt></ruby>った', 'えんぴつが', '<ruby>短<rt>みじか</rt></ruby>い'], sub: 'えんぴつが', pred: '<ruby>短<rt>みじか</rt></ruby>い', exp: '「なにが」<ruby>短<rt>みじか</rt></ruby>いのかな？「えんぴつが」が しゅごだよ！' },
+            { s: '<ruby>夜<rt>よる</rt></ruby>の <ruby>海<rt>うみ</rt></ruby>で <ruby>光<rt>ひか</rt></ruby>る <ruby>船<rt>ふね</rt></ruby>が <ruby>見<rt>み</rt></ruby>える。', t: 'predicate', c: ['<ruby>夜<rt>よる</rt></ruby>の', '<ruby>海<rt>うみ</rt></ruby>で', '<ruby>船<rt>ふね</rt></ruby>が', '<ruby>見<rt>み</rt></ruby>える'], sub: '<ruby>船<rt>ふね</rt></ruby>が', pred: '<ruby>見<rt>み</rt></ruby>える', exp: '<ruby>船<rt>ふね</rt></ruby>が「どうする」のかを さがそう！「<ruby>見<rt>み</rt></ruby>える」が じゅつごだよ。' },
+            { s: '<ruby>毎週<rt>まいしゅう</rt></ruby> <ruby>日曜日<rt>にちようび</rt></ruby>に <ruby>家族<rt>かぞく</rt></ruby>みんなで かいものに <ruby>行<rt>い</rt></ruby>く。', t: 'subject', c: ['<ruby>毎週<rt>まいしゅう</rt></ruby>', '<ruby>日曜日<rt>にちようび</rt></ruby>に', '<ruby>家族<rt>かぞく</rt></ruby>みんなで', '<ruby>行<rt>い</rt></ruby>く'], sub: '<ruby>家族<rt>かぞく</rt></ruby>みんなで', pred: '<ruby>行<rt>い</rt></ruby>く', exp: '「だれが」<ruby>行<rt>い</rt></ruby>くのかな？「<ruby>家族<rt>かぞく</rt></ruby>みんなで」が しゅごだよ！' },
+            { s: '<ruby>木<rt>き</rt></ruby>の えだに とまった <ruby>セミ<rt></rt></ruby>が <ruby>大<rt>おお</rt></ruby>きな <ruby>声<rt>こえ</rt></ruby>で なく。', t: 'subject', c: ['<ruby>木<rt>き</rt></ruby>の', 'とまった', 'セミが', 'なく'], sub: 'セミが', pred: 'なく', exp: '「なにが」なくのかを よく みてみよう！「セミが」が しゅごだよ。' },
+            { s: '<ruby>母<rt>はは</rt></ruby>が つくった カレーライスは とても おいしい。', t: 'predicate', c: ['<ruby>母<rt>はは</rt></ruby>が', 'つくった', 'カレーライスは', 'おいしい'], sub: 'カレーライスは', pred: 'おいしい', exp: '「<ruby>母<rt>はは</rt></ruby>が」に だまされないで！おいしいのは「カレーライスは」だから、「おいしい」が じゅつごだよ！' },
+            { s: '<ruby>夏休<rt>なつやす</rt></ruby>みに <ruby>海<rt>うみ</rt></ruby>へ わたしは およぎに <ruby>行<rt>い</rt></ruby>った。', t: 'subject', c: ['<ruby>夏休<rt>なつやす</rt></ruby>みに', '<ruby>海<rt>うみ</rt></ruby>へ', 'わたしは', '<ruby>行<rt>い</rt></ruby>った'], sub: 'わたしは', pred: '<ruby>行<rt>い</rt></ruby>った', exp: 'とちゅうに かくれている「わたしは」が しゅごだよ！' },
+            { s: '<ruby>教室<rt>きょうしつ</rt></ruby>の <ruby>まど<rt></rt></ruby>から <ruby>白<rt>しろ</rt></ruby>い <ruby>雪<rt>ゆき</rt></ruby>が <ruby>見<rt>み</rt></ruby>えます。', t: 'subject', c: ['<ruby>教室<rt>きょうしつ</rt></ruby>の', 'まどから', '<ruby>雪<rt>ゆき</rt></ruby>が', '<ruby>見<rt>み</rt></ruby>えます'], sub: '<ruby>雪<rt>ゆき</rt></ruby>が', pred: '<ruby>見<rt>み</rt></ruby>えます', exp: '「なにが」<ruby>見<rt>み</rt></ruby>えるのかな？「<ruby>雪<rt>ゆき</rt></ruby>が」が しゅごだよ！' },
+            { s: 'あの <ruby>角<rt>かど</rt></ruby>を まがった ところに <ruby>花屋<rt>はなや</rt></ruby>が あります。', t: 'predicate', c: ['あの', 'まがった', '<ruby>花屋<rt>はなや</rt></ruby>が', 'あります'], sub: '<ruby>花屋<rt>はなや</rt></ruby>が', pred: 'あります', exp: '<ruby>花屋<rt>はなや</rt></ruby>が「どうする（ある）」を いう「あります」が じゅつごだよ！' },
+
+            // --- レベル4（15〜20階向け：上級・ひっかけ文や「〜は〜だ」の文） ---
+            { s: 'わたしの ゆめは <ruby>世界<rt>せかい</rt></ruby>を たびする ことです。', t: 'predicate', c: ['わたしの', 'ゆめは', 'たびする', 'ことです'], sub: 'ゆめは', pred: 'ことです', exp: '「ゆめは なんなのか」を こたえる「ことです」が じゅつごだよ！上級テクニック！' },
+            { s: '<ruby>兄<rt>あに</rt></ruby>が <ruby>描<rt>か</rt></ruby>いた <ruby>絵<rt>え</rt></ruby>は とても じょうずだ。', t: 'subject', c: ['<ruby>兄<rt>あに</rt></ruby>が', '<ruby>描<rt>か</rt></ruby>いた', '<ruby>絵<rt>え</rt></ruby>は', 'じょうずだ'], sub: '<ruby>絵<rt>え</rt></ruby>は', pred: 'じょうずだ', exp: '「<ruby>兄<rt>あに</rt></ruby>が」ではなく、じょうずなのは「<ruby>絵<rt>え</rt></ruby>は」だね！これが しゅごだよ！' },
+            { s: '<ruby>朝<rt>あさ</rt></ruby> <ruby>早<rt>はや</rt></ruby>く おきて <ruby>走<rt>はし</rt></ruby>るのは とても <ruby>気持<rt>きも</rt></ruby>ちが いい。', t: 'subject', c: ['<ruby>朝<rt>あさ</rt></ruby>', 'おきて', '<ruby>走<rt>はし</rt></ruby>るのは', 'いい'], sub: '<ruby>走<rt>はし</rt></ruby>るのは', pred: 'いい', exp: '「なにが」いいのかな？「<ruby>走<rt>はし</rt></ruby>るのは」が しゅごになるよ！' },
+            { s: 'この <ruby>町<rt>まち</rt></ruby>で 一ばん <ruby>古<rt>ふる</rt></ruby>い おてらは あれです。', t: 'predicate', c: ['この', '<ruby>古<rt>ふる</rt></ruby>い', 'おてらは', 'あれです'], sub: 'おてらは', pred: 'あれです', exp: 'おてらは「なんだ」を しめす「あれです」が じゅつごだよ！' },
+            { s: '<ruby>雨<rt>あめ</rt></ruby>が やんだ あとに <ruby>大<rt>おお</rt></ruby>きな にじが <ruby>空<rt>そら</rt></ruby>に 出た。', t: 'subject', c: ['<ruby>雨<rt>あめ</rt></ruby>が', 'やんだ', 'にじが', '出た'], sub: 'にじが', pred: '出た', exp: '「<ruby>雨<rt>あめ</rt></ruby>が」は まえの ぶんの しゅご。さいごの「出た」の しゅごは「にじが」だよ！' },
+            { s: '<ruby>友<rt>とも</rt></ruby>だちが かしてくれた <ruby>本<rt>ほん</rt></ruby>を わたしは ぜんぶ <ruby>読<rt>よ</rt></ruby>んだ。', t: 'subject', c: ['<ruby>友<rt>とも</rt></ruby>だちが', '<ruby>本<rt>ほん</rt></ruby>を', 'わたしは', '<ruby>読<rt>よ</rt></ruby>んだ'], sub: 'わたしは', pred: '<ruby>読<rt>よ</rt></ruby>んだ', exp: 'ぜんぶ <ruby>読<rt>よ</rt></ruby>んだのは だれかな？とちゅうに ある「わたしは」が しゅごだよ！' },
+            { s: '<ruby>冬<rt>ふゆ</rt></ruby>の <ruby>朝<rt>あさ</rt></ruby>は <ruby>空気<rt>くうき</rt></ruby>が すんでいて とても <ruby>気持<rt>きも</rt></ruby>ちいい。', t: 'predicate', c: ['<ruby>冬<rt>ふゆ</rt></ruby>の', '<ruby>朝<rt>あさ</rt></ruby>は', '<ruby>空気<rt>くうき</rt></ruby>が', '<ruby>気持<rt>きも</rt></ruby>ちいい'], sub: '<ruby>朝<rt>あさ</rt></ruby>は', pred: '<ruby>気持<rt>きも</rt></ruby>ちいい', exp: '<ruby>冬<rt>ふゆ</rt></ruby>の <ruby>朝<rt>あさ</rt></ruby>は「どんなだ」を まとめる「<ruby>気持<rt>きも</rt></ruby>ちいい」が じゅつごだよ！' },
+            { s: '<ruby>小<rt>ちい</rt></ruby>さい ころから ずっと たいせつに している <ruby>宝物<rt>たからもの</rt></ruby>は これです。', t: 'subject', c: ['<ruby>小<rt>ちい</rt></ruby>さい', 'している', '<ruby>宝物<rt>たからもの</rt></ruby>は', 'これです'], sub: '<ruby>宝物<rt>たからもの</rt></ruby>は', pred: 'これです', exp: 'ながい かざりことばが ついているけれど、「<ruby>宝物<rt>たからもの</rt></ruby>は」が しゅごだよ！' },
+            { s: '<ruby>先生<rt>せんせい</rt></ruby>が ほめて くれた ことが とても うれしかった。', t: 'subject', c: ['<ruby>先生<rt>せんせい</rt></ruby>が', 'くれた', 'ことが', 'うれしかった'], sub: 'ことが', pred: 'うれしかった', exp: 'うれしかったのは「（ほめてくれた）ことが」だね！これが しゅごだよ！' },
+            { s: 'みんなで <ruby>力<rt>ちから</rt></ruby>を あわせて つくった ゆきだるまは <ruby>最高<rt>さいこう</rt></ruby>だ。', t: 'predicate', c: ['みんなで', '<ruby>力<rt>ちから</rt></ruby>を', 'ゆきだるまは', '<ruby>最高<rt>さいこう</rt></ruby>だ'], sub: 'ゆきだるまは', pred: '<ruby>最高<rt>さいこう</rt></ruby>だ', exp: 'ゆきだるまは「どんなだ」を いいきる「<ruby>最高<rt>さいこう</rt></ruby>だ」が じゅつごだよ！マスターまで あとすこし！' }
+        ];
+
+        // 20ステージ × 10問 ＝ 全200問を階ごとの難易度に合わせて生成する関数
+        function buildAll200Questions() {
+            const stages = [];
+            for (let floor = 1; floor <= 20; floor++) {
+                const floorQuestions = [];
+                // 階が上がるごとに、選ぶ問題プールのインデックス範囲を難しい方へシフトさせる
+                let poolStart = 0;
+                let poolEnd = 10;
+
+                if (floor <= 3) {
+                    poolStart = 0; poolEnd = 12; // レベル1中心
+                } else if (floor <= 7) {
+                    poolStart = 8; poolEnd = 22; // レベル2中心
+                } else if (floor <= 13) {
+                    poolStart = 16; poolEnd = 32; // レベル3中心
+                } else {
+                    poolStart = 24; poolEnd = 40; // レベル4（上級）中心
+                }
+
+                // 各階10問を重複なく決定論的に選出（階ごとに異なる組み合わせになるようオフセット）
+                const availableIndices = [];
+                for (let idx = poolStart; idx < poolEnd; idx++) {
+                    availableIndices.push(idx % rawQuestionsPool.length);
+                }
+
+                for (let q = 0; q < 10; q++) {
+                    const pickIdx = availableIndices[(q + floor * 3) % availableIndices.length];
+                    const item = rawQuestionsPool[pickIdx];
+
+                    // 選択肢の並び順を問題番号ごとに少し変えて飽きないようにする
+                    const shuffledChoices = item.c.map(choiceHtml => ({
+                        textHtml: choiceHtml,
+                        isCorrect: (item.t === 'subject' && choiceHtml === item.sub) ||
+                                   (item.t === 'predicate' && choiceHtml === item.pred)
+                    }));
+
+                    // 決定論的なシャッフル（階と問題番号に基づく）
+                    const shift = (floor + q) % shuffledChoices.length;
+                    const rotatedChoices = [
+                        ...shuffledChoices.slice(shift),
+                        ...shuffledChoices.slice(0, shift)
+                    ];
+
+                    floorQuestions.push({
+                        sentenceHtml: item.s,
+                        targetType: item.t,
+                        choices: rotatedChoices,
+                        subjectHtml: item.sub,
+                        predicateHtml: item.pred,
+                        explanation: item.exp
+                    });
+                }
+                stages.push(floorQuestions);
+            }
+            return stages;
+        }
+
+        const allStagesData = buildAll200Questions();
+
+        // ==========================================
+        // 2. アプリの状態管理と永続化（Firestore）
+        // ==========================================
+        let appState = {
+            currentFloor: 1,       // 現在挑戦できる一番上の階（1〜20）
+            clearedFloors: [],     // 10問全問正解でクリアした階の配列 [1, 2, ...]
+            bestScores: {}         // 各階の最高正解数 { "1": 10, "2": 8, ... }
+        };
+
+        let activeFloor = 1;       // 今プレイ中の階
+        let currentIndex = 0;      // 現在の問題番号 (0〜9)
+        let score = 0;             // 現在の階の正解数
+        let isAnswered = false;
+        let soundEnabled = true;
+
+        // Firestore関連変数
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'shugo-jutsugo-castle-200';
+
+        // 初期化時に認証と保存データの読み込みを実行
+        async function initStorageAndLoad() {
+            const badge = document.getElementById('save-status-badge');
+            try {
+                if (typeof __firebase_config !== 'undefined' && window.FirebaseModules) {
+                    const { initializeApp, getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, getFirestore, doc, getDoc } = window.FirebaseModules;
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    // RULE 3: Auth Before Queries
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+
+                    currentUser = auth.currentUser;
+                    if (currentUser) {
+                        // RULE 1: Strict Paths (/artifacts/{appId}/users/{userId}/{collectionName}/{docId})
+                        const progressRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'progress', 'castleData');
+                        const snap = await getDoc(progressRef);
+                        if (snap.exists()) {
+                            const data = snap.data();
+                            appState.currentFloor = data.currentFloor || 1;
+                            appState.clearedFloors = Array.isArray(data.clearedFloors) ? data.clearedFloors : [];
+                            appState.bestScores = data.bestScores || {};
+                            badge.textContent = '💾 ぜんかいの つづきから！';
+                        } else {
+                            badge.textContent = '✨ あたらしい ぼうけん！';
+                        }
+                    }
+                } else {
+                    badge.textContent = '🏰 ぼうけんの じゅんびOK！';
+                }
+            } catch (err) {
+                console.warn('Storage load skipped or offline:', err);
+                badge.textContent = '🏰 ぼうけんの じゅんびOK！';
+            }
+
+            renderCastleMap();
+        }
+
+        // 進捗データの保存
+        async function saveProgress() {
+            const badge = document.getElementById('save-status-badge');
+            if (!db || !currentUser || !window.FirebaseModules) return;
+            try {
+                const { doc, setDoc } = window.FirebaseModules;
+                const progressRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'progress', 'castleData');
+                await setDoc(progressRef, {
+                    currentFloor: appState.currentFloor,
+                    clearedFloors: appState.clearedFloors,
+                    bestScores: appState.bestScores,
+                    updatedAt: Date.now()
+                }, { merge: true });
+                if (badge) badge.textContent = '💾 きろくを ほぞんしたよ！';
+            } catch (err) {
+                console.warn('Save failed:', err);
+            }
+        }
+
+        // ==========================================
+        // 3. 効果音システム (Tone.js)
+        // ==========================================
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                if (Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+                const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                synth.volume.value = -8;
+
+                if (type === 'correct') {
+                    const now = Tone.now();
+                    synth.triggerAttackRelease("C5", "16n", now);
+                    synth.triggerAttackRelease("E5", "8n", now + 0.12);
+                } else if (type === 'wrong') {
+                    const now = Tone.now();
+                    synth.triggerAttackRelease("F3", "16n", now);
+                    synth.triggerAttackRelease("E3", "8n", now + 0.15);
+                } else if (type === 'start' || type === 'next') {
+                    synth.triggerAttackRelease("G4", "32n");
+                } else if (type === 'fanfare') {
+                    const now = Tone.now();
+                    synth.triggerAttackRelease("C5", "16n", now);
+                    synth.triggerAttackRelease("E5", "16n", now + 0.1);
+                    synth.triggerAttackRelease("G5", "16n", now + 0.2);
+                    synth.triggerAttackRelease("C6", "4n", now + 0.3);
+                }
+            } catch (e) {
+                console.warn("Audio playback skipped:", e);
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const btn1 = document.getElementById('sound-btn');
+            const btn2 = document.getElementById('sound-btn-start');
+            if (btn1) btn1.textContent = soundEnabled ? '🔊' : '🔇';
+            if (btn2) btn2.textContent = soundEnabled ? '🔊 おと：ON' : '🔇 おと：OFF';
+        }
+
+        // ==========================================
+        // 4. 20階建てのお城マップ描画（最初の画面）
+        // ==========================================
+        function renderCastleMap() {
+            const container = document.getElementById('castle-tower-container');
+            if (!container) return;
+
+            // 現在の階数とクリア数の表示更新
+            document.getElementById('current-floor-display').textContent = appState.currentFloor;
+            document.getElementById('cleared-count-display').textContent = appState.clearedFloors.length;
+            document.getElementById('start-btn-floor').textContent = appState.currentFloor;
+
+            container.innerHTML = '';
+
+            // 20階（一番上）から1階（一番下）まで順番に並べる
+            for (let floor = 20; floor >= 1; floor--) {
+                const isCleared = appState.clearedFloors.includes(floor);
+                const isCurrent = floor === appState.currentFloor;
+                const isUnlocked = floor <= appState.currentFloor;
+                const best = appState.bestScores[floor] || 0;
+
+                const row = document.createElement('div');
+                row.id = `castle-floor-${floor}`;
+
+                let bgClass = 'bg-gray-100 border-gray-300 opacity-70';
+                if (isCurrent) {
+                    bgClass = 'bg-amber-100 border-amber-500 ring-2 ring-amber-400 shadow-md';
+                } else if (isCleared) {
+                    bgClass = 'bg-emerald-50 border-emerald-400';
+                } else if (isUnlocked) {
+                    bgClass = 'bg-white border-sky-300';
+                }
+
+                row.className = `flex items-center justify-between p-2.5 sm:p-3 rounded-xl border-2 transition ${bgClass}`;
+
+                // 左側：階数バッジ + キャラクター（現在位置）+ ステージ名
+                const leftDiv = document.createElement('div');
+                leftDiv.className = 'flex items-center space-x-2 sm:space-x-3 text-left';
+
+                const iconSpan = document.createElement('span');
+                iconSpan.className = 'text-xl sm:text-2xl shrink-0';
+                if (isCurrent) {
+                    iconSpan.textContent = '🦉';
+                    iconSpan.classList.add('animate-bounce');
+                } else if (isCleared) {
+                    iconSpan.textContent = floor === 20 ? '👑' : '⭐';
+                } else if (isUnlocked) {
+                    iconSpan.textContent = '🚪';
+                } else {
+                    iconSpan.textContent = '🔒';
+                }
+
+                const textDiv = document.createElement('div');
+                const titleLine = document.createElement('div');
+                titleLine.className = 'font-black text-sm sm:text-base text-gray-800 flex items-center gap-2';
+                titleLine.innerHTML = `<span>${stageNames[floor - 1]}</span>`;
+
+                if (isCurrent) {
+                    const hereTag = document.createElement('span');
+                    hereTag.className = 'bg-rose-500 text-white text-[10px] sm:text-xs px-2 py-0.5 rounded-full font-black';
+                    hereTag.textContent = 'いまここ！';
+                    titleLine.appendChild(hereTag);
+                }
+
+                const subLine = document.createElement('div');
+                subLine.className = 'text-xs font-bold text-gray-500';
+                if (isCleared) {
+                    subLine.innerHTML = `<span class="text-emerald-600">クリアずみ！（10/10もん せいかい）</span>`;
+                } else if (best > 0) {
+                    subLine.innerHTML = `さいこうきろく：<span class="text-amber-600">${best} / 10もん</span>`;
+                } else if (isUnlocked) {
+                    subLine.textContent = 'ちょうせん できるよ！';
+                } else {
+                    subLine.textContent = `${floor - 1}かいを クリアすると ひらくよ`;
+                }
+
+                textDiv.appendChild(titleLine);
+                textDiv.appendChild(subLine);
+                leftDiv.appendChild(iconSpan);
+                leftDiv.appendChild(textDiv);
+
+                // 右側：挑戦ボタン
+                const rightBtn = document.createElement('button');
+                if (isUnlocked) {
+                    rightBtn.className = `px-3 sm:px-4 py-2 rounded-xl font-black text-xs sm:text-sm cursor-pointer transition shrink-0 ${
+                        isCurrent
+                            ? 'bg-amber-500 hover:bg-amber-400 text-white shadow-sm'
+                            : isCleared
+                            ? 'bg-emerald-500 hover:bg-emerald-400 text-white'
+                            : 'bg-sky-500 hover:bg-sky-400 text-white'
+                    }`;
+                    rightBtn.textContent = isCleared ? 'もういちど' : 'のぼる！';
+                    rightBtn.onclick = () => startFloor(floor);
+                } else {
+                    rightBtn.className = 'px-3 py-2 rounded-xl font-bold text-xs bg-gray-200 text-gray-400 cursor-not-allowed shrink-0';
+                    rightBtn.textContent = 'カギ';
+                    rightBtn.disabled = true;
+                }
+
+                row.appendChild(leftDiv);
+                row.appendChild(rightBtn);
+                container.appendChild(row);
+            }
+
+            // 現在の階が見える位置へ自動スクロール
+            setTimeout(() => {
+                const currentEl = document.getElementById(`castle-floor-${appState.currentFloor}`);
+                if (currentEl) {
+                    currentEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }, 100);
+        }
+
+        // ==========================================
+        // 5. クイズ進行・10問クリア判定ロジック
+        // ==========================================
+        function startCurrentFloor() {
+            startFloor(appState.currentFloor);
+        }
+
+        function startFloor(floorNum) {
+            playSound('start');
+            activeFloor = floorNum;
+            currentIndex = 0;
+            score = 0;
+            isAnswered = false;
+
+            const floorQuestions = allStagesData[activeFloor - 1];
+
+            // 画面切り替え
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('game-header').classList.remove('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+
+            // ヘッダー＆難易度表示更新
+            document.getElementById('header-floor-num').textContent = activeFloor;
+            document.getElementById('total-questions').textContent = floorQuestions.length;
+            document.getElementById('stage-title-badge').textContent = stageNames[activeFloor - 1];
+
+            // 階に応じた難易度星表示（1〜5段階）
+            const level = Math.min(5, Math.ceil(activeFloor / 4));
+            document.getElementById('stage-level-stars').textContent = 'むずかしさ：' + '★'.repeat(level) + '☆'.repeat(5 - level);
+
+            updateStars();
+            renderSugoroku(0, false);
+            renderQuestion();
+        }
+
+        function returnToCastle() {
+            playSound('next');
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('game-header').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+            renderCastleMap();
+        }
+
+        function renderSugoroku(correctCountSoFar, animateJump = false) {
+            const track = document.getElementById('sugoroku-track');
+            const remainingEl = document.getElementById('remaining-steps');
+            if (!track) return;
+
+            const total = 10;
+            const remaining = Math.max(0, total - correctCountSoFar);
+            if (remainingEl) {
+                remainingEl.textContent = remaining;
+            }
+
+            track.innerHTML = '';
+
+            const roadBg = document.createElement('div');
+            roadBg.className = 'absolute left-3 right-3 top-1/2 -translate-y-1/2 h-2 bg-emerald-200 rounded-full z-0';
+            track.appendChild(roadBg);
+
+            const progressPercent = (correctCountSoFar / total) * 100;
+            const roadActive = document.createElement('div');
+            roadActive.className = 'absolute left-3 top-1/2 -translate-y-1/2 h-2 bg-amber-400 rounded-full z-0 transition-all duration-500';
+            roadActive.style.width = `calc(${progressPercent}% - ${progressPercent === 100 ? '1.5rem' : '0px'})`;
+            track.appendChild(roadActive);
+
+            for (let i = 0; i <= total; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'relative z-10 flex flex-col items-center justify-center';
+
+                const dot = document.createElement('div');
+                const isGoal = i === total;
+                const isPassed = i < correctCountSoFar;
+                const isCurrent = i === correctCountSoFar;
+
+                if (isGoal) {
+                    dot.className = `w-7 h-7 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-sm sm:text-lg font-black border-2 transition-all ${
+                        isCurrent ? 'bg-amber-400 border-amber-600 scale-110 shadow-md' : 'bg-white border-emerald-400'
+                    }`;
+                    dot.textContent = activeFloor === 20 ? '👑' : '🪜';
+                } else {
+                    dot.className = `w-5 h-5 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-[10px] sm:text-xs font-black border-2 transition-all ${
+                        isPassed
+                            ? 'bg-amber-400 border-amber-500 text-white'
+                            : isCurrent
+                            ? 'bg-amber-100 border-amber-500 text-amber-700 ring-2 ring-amber-300'
+                            : 'bg-white border-emerald-300 text-emerald-600'
+                    }`;
+                    dot.textContent = i === 0 ? 'S' : i;
+                }
+
+                cell.appendChild(dot);
+
+                if (isCurrent) {
+                    const pawn = document.createElement('div');
+                    pawn.className = `absolute -top-5 sm:-top-6 text-xl sm:text-2xl drop-shadow-sm pointer-events-none ${
+                        animateJump ? 'animate-hop' : 'animate-float'
+                    }`;
+                    pawn.textContent = '🦉';
+                    cell.appendChild(pawn);
+                }
+
+                track.appendChild(cell);
+            }
+        }
+
+        function updateStars() {
+            const container = document.getElementById('stars-container');
+            container.innerHTML = '';
+            for (let i = 0; i < 10; i++) {
+                const star = document.createElement('span');
+                if (i < score) {
+                    star.textContent = '⭐';
+                    star.className = 'animate-pop-in';
+                } else {
+                    star.textContent = '☆';
+                    star.className = 'opacity-40';
+                }
+                container.appendChild(star);
+            }
+        }
+
+        function renderQuestion() {
+            isAnswered = false;
+            const floorQuestions = allStagesData[activeFloor - 1];
+            const currentQuiz = floorQuestions[currentIndex];
+
+            document.getElementById('question-number').textContent = currentIndex + 1;
+
+            const expBox = document.getElementById('explanation-box');
+            expBox.classList.add('hidden');
+
+            const badge = document.getElementById('question-badge');
+            const instruction = document.getElementById('question-instruction');
+
+            if (currentQuiz.targetType === 'subject') {
+                badge.className = 'inline-block px-5 py-1.5 rounded-full bg-rose-500 text-white font-black text-base sm:text-lg shadow-sm mb-2';
+                badge.innerHTML = 'しゅごを さがそう！';
+                instruction.innerHTML = 'この ぶんの「<span class="text-rose-600 underline decoration-4">しゅご（だれが・なにが）</span>」は どれかな？';
+            } else {
+                badge.className = 'inline-block px-5 py-1.5 rounded-full bg-blue-500 text-white font-black text-base sm:text-lg shadow-sm mb-2';
+                badge.innerHTML = 'じゅつごを さがそう！';
+                instruction.innerHTML = 'この ぶんの「<span class="text-blue-600 underline decoration-4">じゅつご（どうする・どんなだ）</span>」は どれかな？';
+            }
+
+            document.getElementById('target-sentence').innerHTML = currentQuiz.sentenceHtml;
+
+            const choicesContainer = document.getElementById('choices-container');
+            choicesContainer.innerHTML = '';
+
+            currentQuiz.choices.forEach((choice, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'choice-btn w-full bg-white hover:bg-amber-50 border-3 border-gray-300 text-gray-800 font-black text-lg sm:text-2xl py-3 px-5 rounded-2xl cursor-pointer flex items-baseline justify-center';
+                btn.innerHTML = `<span class="inline-block pt-2">${choice.textHtml}</span>`;
+                btn.onclick = () => handleChoiceClick(idx, btn);
+                choicesContainer.appendChild(btn);
+            });
+        }
+
+        function handleChoiceClick(selectedIndex, clickedBtn) {
+            if (isAnswered) return;
+            isAnswered = true;
+
+            const floorQuestions = allStagesData[activeFloor - 1];
+            const currentQuiz = floorQuestions[currentIndex];
+            const selectedChoice = currentQuiz.choices[selectedIndex];
+            const allButtons = document.querySelectorAll('#choices-container button');
+
+            allButtons.forEach((btn, idx) => {
+                btn.disabled = true;
+                btn.classList.remove('hover:bg-amber-50');
+                const isThisCorrect = currentQuiz.choices[idx].isCorrect;
+
+                if (isThisCorrect) {
+                    btn.classList.remove('bg-white', 'border-gray-300');
+                    btn.classList.add('bg-emerald-100', 'border-emerald-500', 'text-emerald-900', 'ring-4', 'ring-emerald-200');
+                    btn.innerHTML += ' <span class="ml-2 text-emerald-600">⭕</span>';
+                } else if (idx === selectedIndex && !isThisCorrect) {
+                    btn.classList.remove('bg-white', 'border-gray-300');
+                    btn.classList.add('bg-gray-100', 'border-gray-300', 'text-gray-400', 'opacity-75');
+                } else {
+                    btn.classList.add('opacity-50');
+                }
+            });
+
+            const expBox = document.getElementById('explanation-box');
+            const resultIcon = document.getElementById('result-icon');
+            const resultTitle = document.getElementById('result-title');
+            const resultSubtitle = document.getElementById('result-subtitle');
+
+            expBox.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-300', 'bg-orange-50', 'border-orange-300');
+
+            if (selectedChoice.isCorrect) {
+                score++;
+                updateStars();
+                playSound('correct');
+
+                // 正解した数だけすごろくのマスを1つ進める！
+                renderSugoroku(score, true);
+
+                expBox.classList.add('bg-emerald-50', 'border-emerald-400');
+                resultIcon.textContent = '🎉';
+                resultTitle.textContent = 'だいせいかい！';
+                resultTitle.className = 'text-xl sm:text-3xl font-black text-emerald-600';
+                resultSubtitle.textContent = '1マス すすんだよ！';
+
+                if (typeof confetti === 'function') {
+                    confetti({ particleCount: 40, spread: 55, origin: { y: 0.7 } });
+                }
+            } else {
+                playSound('wrong');
+
+                expBox.classList.add('bg-orange-50', 'border-orange-300');
+                resultIcon.textContent = '💡';
+                resultTitle.textContent = 'おしい！つぎは できるよ！';
+                resultTitle.className = 'text-xl sm:text-3xl font-black text-orange-600';
+                resultSubtitle.textContent = 'せいかいを いっしょに かくにんしよう！';
+            }
+
+            const visualBreakdown = document.getElementById('visual-breakdown');
+            visualBreakdown.innerHTML = `
+                <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+                    <span class="inline-flex items-baseline bg-rose-100 text-rose-800 px-3 py-1 rounded-xl border-2 border-rose-300">
+                        <span class="text-xs bg-rose-500 text-white px-2 py-0.5 rounded-lg mr-2 self-center">しゅご</span>
+                        <span class="pt-1">${currentQuiz.subjectHtml}</span>
+                    </span>
+                    <span class="text-gray-400 font-black">＋</span>
+                    <span class="inline-flex items-baseline bg-blue-100 text-blue-800 px-3 py-1 rounded-xl border-2 border-blue-300">
+                        <span class="text-xs bg-blue-500 text-white px-2 py-0.5 rounded-lg mr-2 self-center">じゅつご</span>
+                        <span class="pt-1">${currentQuiz.predicateHtml}</span>
+                    </span>
+                </div>
+            `;
+
+            document.getElementById('explanation-text').innerHTML = currentQuiz.explanation;
+
+            const nextBtn = document.getElementById('next-btn');
+            if (currentIndex === 9) {
+                nextBtn.textContent = `${activeFloor}かいの けっかを みる！ 🏆`;
+            } else {
+                nextBtn.textContent = 'つぎの もんだいへ ➔';
+            }
+
+            setTimeout(() => {
+                expBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, 100);
+        }
+
+        function nextQuestion() {
+            playSound('next');
+            currentIndex++;
+
+            if (currentIndex < 10) {
+                renderQuestion();
+            } else {
+                showFloorResult();
+            }
+        }
+
+        // ==========================================
+        // 6. 10問終了時のクリア判定と全20階制覇演出
+        // ==========================================
+        function showFloorResult() {
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('game-header').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+
+            // 最高記録を更新
+            const prevBest = appState.bestScores[activeFloor] || 0;
+            if (score > prevBest) {
+                appState.bestScores[activeFloor] = score;
+            }
+
+            document.getElementById('result-floor-heading').textContent = `${activeFloor}かい ちょうせん けっか！`;
+            document.getElementById('final-score').textContent = score;
+
+            const finalMsg = document.getElementById('final-message');
+            const trophy = document.getElementById('result-trophy');
+            const grandBanner = document.getElementById('grand-master-banner');
+            const primaryBtn = document.getElementById('result-primary-btn');
+
+            grandBanner.classList.add('hidden');
+
+            // 10問すべて正解で次の階へ進める！
+            if (score === 10) {
+                playSound('fanfare');
+
+                if (!appState.clearedFloors.includes(activeFloor)) {
+                    appState.clearedFloors.push(activeFloor);
+                }
+                if (activeFloor < 20 && appState.currentFloor <= activeFloor) {
+                    appState.currentFloor = activeFloor + 1;
+                }
+
+                // 全20階（全200問）すべてクリアしたかチェック！
+                const isAll20Cleared = appState.clearedFloors.length === 20;
+
+                if (isAll20Cleared) {
+                    trophy.textContent = '👑';
+                    finalMsg.textContent = '20かい すべて クリア！ぜんぶで 200もん せいかい おめでとう！！';
+                    grandBanner.classList.remove('hidden');
+                    primaryBtn.textContent = '🏰 おしろの てっぺんを みる！';
+                    primaryBtn.dataset.action = 'castle';
+
+                    if (typeof confetti === 'function') {
+                        confetti({ particleCount: 150, spread: 100, origin: { y: 0.5 } });
+                    }
+                } else if (activeFloor < 20) {
+                    trophy.textContent = '🪜';
+                    finalMsg.textContent = `やったね！10もん せいかいで ${activeFloor + 1}かいへ のぼれるよ！`;
+                    primaryBtn.textContent = `つぎの ${activeFloor + 1}かいへ すすむ！ 🚀`;
+                    primaryBtn.dataset.action = 'nextFloor';
+
+                    if (typeof confetti === 'function') {
+                        confetti({ particleCount: 90, spread: 75, origin: { y: 0.6 } });
+                    }
+                } else {
+                    // 20階はクリアしたが、途中の階にまだ未クリアがある場合
+                    trophy.textContent = '🎉';
+                    finalMsg.textContent = '20かい クリア！まだ クリアしていない かいも ぜんぶ クリアしよう！';
+                    primaryBtn.textContent = '🏰 おしろに もどる';
+                    primaryBtn.dataset.action = 'castle';
+                }
+            } else {
+                // 10問未満の場合は同じ階に再挑戦
+                playSound('wrong');
+                trophy.textContent = '💪';
+                finalMsg.textContent = `あと ${10 - score}もん せいかいで つぎの かいへ すすめるよ！もういちど がんばろう！`;
+                primaryBtn.textContent = `もういちど ${activeFloor}かいに ちょうせん！ 🔄`;
+                primaryBtn.dataset.action = 'retryFloor';
+            }
+
+            // 進行状況を保存
+            saveProgress();
+        }
+
+        function handleResultPrimaryAction() {
+            const action = document.getElementById('result-primary-btn').dataset.action;
+            if (action === 'nextFloor') {
+                startFloor(activeFloor + 1);
+            } else if (action === 'retryFloor') {
+                startFloor(activeFloor);
+            } else {
+                returnToCastle();
+            }
+        }
+
+        // リセットモーダル操作
+        function openResetModal() {
+            document.getElementById('reset-modal').classList.remove('hidden');
+        }
+        function closeResetModal() {
+            document.getElementById('reset-modal').classList.add('hidden');
+        }
+        async function confirmResetProgress() {
+            appState = {
+                currentFloor: 1,
+                clearedFloors: [],
+                bestScores: {}
+            };
+            await saveProgress();
+            closeResetModal();
+            renderCastleMap();
+        }
+
+        // 起動時にデータ読み込みとマップ描画を実行
+        window.addEventListener('DOMContentLoaded', () => {
+            initStorageAndLoad();
+        });
+    </script>
+</body>
+</html>
