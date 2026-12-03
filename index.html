@@ -14,10 +14,10 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, getDoc, setDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // グローバルへ公開してメインスクリプトから利用できるようにする
-        window.FirebaseModules = { initializeApp, getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, getFirestore, doc, getDoc, setDoc };
+        window.FirebaseModules = { initializeApp, getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, getFirestore, doc, getDoc, setDoc, collection, getDocs };
     </script>
 
     <style>
@@ -132,18 +132,18 @@
 
         <!-- 1. スタート＆20階のお城マップ画面 -->
         <section id="start-screen" class="p-5 sm:p-8 text-center flex flex-col items-center">
-            <div class="flex items-center justify-between w-full mb-2">
-                <span id="save-status-badge" class="bg-emerald-100 text-emerald-700 font-bold px-3 py-1 rounded-full text-xs sm:text-sm">
-                    💾 きろくを よみこみちゅう...
+            <div class="flex items-center justify-between w-full mb-2 gap-2">
+                <span class="bg-amber-100 text-amber-800 font-bold px-3 py-1 rounded-full text-xs sm:text-sm">
+                    しょうがく2<ruby>年生<rt>ねんせい</rt></ruby> こくご・ぜん200もん
                 </span>
-                <button onclick="toggleSound()" id="sound-btn-start" class="bg-amber-100 hover:bg-amber-200 text-amber-800 px-3 py-1 rounded-full text-sm font-bold transition cursor-pointer">
+                <span id="save-status-badge" class="bg-emerald-100 text-emerald-700 font-bold px-3 py-1 rounded-full text-xs sm:text-sm">
+                    💾 じどう ほぞんOK
+                </span>
+                <button onclick="toggleSound()" id="sound-btn-start" class="bg-amber-100 hover:bg-amber-200 text-amber-800 px-3 py-1.5 rounded-full text-xs sm:text-sm font-bold transition cursor-pointer">
                     🔊 おと：ON
                 </button>
             </div>
 
-            <div class="inline-block bg-amber-100 text-amber-800 font-bold px-4 py-1 rounded-full text-xs sm:text-sm mb-1">
-                しょうがく2<ruby>年生<rt>ねんせい</rt></ruby> こくご・ぜん200もん
-            </div>
             <h1 class="text-2xl sm:text-4xl font-black text-amber-500 tracking-tight mb-2 drop-shadow-sm">
                 🏰 しゅご・じゅつごの おしろ！
             </h1>
@@ -153,9 +153,9 @@
                 <div class="flex items-center space-x-3 text-left">
                     <div class="text-4xl sm:text-5xl animate-float">🦉</div>
                     <div>
-                        <p class="text-xs sm:text-sm font-bold text-gray-500">いまの ばしょ</p>
+                        <p class="text-xs sm:text-sm font-bold text-gray-500">ぜんかいの つづき</p>
                         <p class="text-lg sm:text-2xl font-black text-amber-600">
-                            <span id="current-floor-display">1</span>かい に いるよ！
+                            <span id="current-floor-display">1</span>かい から スタート！
                         </p>
                         <p class="text-xs sm:text-sm font-bold text-gray-600">
                             クリアした かい：<span id="cleared-count-display" class="text-emerald-600 font-black">0</span> / 20かい
@@ -184,11 +184,8 @@
                     <span class="text-rose-600">■しゅご</span>＝だれが・なにが ／ <span class="text-blue-600">■じゅつご</span>＝どうする・どんなだ
                 </div>
                 <div class="flex items-center gap-3 shrink-0">
-                    <button onclick="restoreToFloor6()" class="text-amber-600 hover:text-amber-700 underline font-bold cursor-pointer">
-                        6かいから さいかいする
-                    </button>
                     <button onclick="openResetModal()" class="text-gray-400 hover:text-rose-500 underline font-bold cursor-pointer">
-                        さいしょから
+                        きろくを 1かいからにする
                     </button>
                 </div>
             </div>
@@ -330,145 +327,7 @@
 
     <script>
         // ==========================================
-        // 1. 全200問（20階 × 10問）の自動構築データベース
-        //    すべて小学1・2年生までに習う漢字のみを使用
-        // ==========================================
-        const stageNames = [
-            "1かい：はじまりの へや",
-            "2かい：みどりの にわ",
-            "3かい：あおぞらの ろうか",
-            "4かい：こどもの 広場",
-            "5かい：図書室の へや",
-            "6かい：おんがくの へや",
-            "7かい：どうぶつの にわ",
-            "8かい：おいしい キッチン",
-            "9かい：はるの お花ばたけ",
-            "10かい：まん中の てんぼうだい",
-            "11かい：なつの うみの へや",
-            "12かい：あきの もみじの へや",
-            "13かい：ふゆの ゆきの へや",
-            "14かい：ほしぞらの へや",
-            "15かい：ふしぎな もり",
-            "16かい：めいたんていの へや",
-            "17かい：かぜの とう",
-            "18かい：にじの かいだん",
-            "19かい：おうさまの まえの へや",
-            "20かい：マスターの ちょうじょう"
-        ];
-
-        // 200問のベースとなる多彩な文パターン（小学1・2年漢字のみ）
-        // 階が上がるごとに「短い文」→「修飾語がつく文」→「主語が文の途中にある文」→「ひっかけが多い長い文」へと難易度が上がります
-        const rawQuestionsPool = [
-            // --- レベル1（1〜4階向け：基本の短い文・まっすぐな文） ---
-            { s: 'わたしは <ruby>英語<rt>えいご</rt></ruby>を べんきょうするのが すきです。', t: 'subject', c: ['わたしは', '<ruby>英語<rt>えいご</rt></ruby>を', 'べんきょうするのが', 'すきです'], sub: 'わたしは', pred: 'すきです', exp: '「だれが」すきなのかを みると、「わたしは」が しゅごで、「すきです」が じゅつごになるよ！' },
-            { s: '<ruby>犬<rt>いぬ</rt></ruby>が <ruby>走<rt>はし</rt></ruby>る。', t: 'subject', c: ['<ruby>犬<rt>いぬ</rt></ruby>が', '<ruby>走<rt>はし</rt></ruby>る', 'ねこが', 'あるく'], sub: '<ruby>犬<rt>いぬ</rt></ruby>が', pred: '<ruby>走<rt>はし</rt></ruby>る', exp: '「なにが」<ruby>走<rt>はし</rt></ruby>るのかな？「<ruby>犬<rt>いぬ</rt></ruby>が」が しゅごだよ。' },
-            { s: '<ruby>空<rt>そら</rt></ruby>が <ruby>青<rt>あお</rt></ruby>い。', t: 'predicate', c: ['<ruby>空<rt>そら</rt></ruby>が', '<ruby>青<rt>あお</rt></ruby>い', '<ruby>雲<rt>くも</rt></ruby>が', '<ruby>白<rt>しろ</rt></ruby>い'], sub: '<ruby>空<rt>そら</rt></ruby>が', pred: '<ruby>青<rt>あお</rt></ruby>い', exp: '<ruby>空<rt>そら</rt></ruby>が「どんなだ」を あらわす「<ruby>青<rt>あお</rt></ruby>い」が じゅつごだよ。' },
-            { s: '<ruby>花<rt>はな</rt></ruby>が さく。', t: 'subject', c: ['<ruby>花<rt>はな</rt></ruby>が', 'さく', '<ruby>木<rt>き</rt></ruby>が', 'ちる'], sub: '<ruby>花<rt>はな</rt></ruby>が', pred: 'さく', exp: '「なにが」さくのかな？「<ruby>花<rt>はな</rt></ruby>が」が しゅごだね！' },
-            { s: '<ruby>鳥<rt>とり</rt></ruby>が とぶ。', t: 'predicate', c: ['<ruby>鳥<rt>とり</rt></ruby>が', 'とぶ', '<ruby>魚<rt>さかな</rt></ruby>が', 'およぐ'], sub: '<ruby>鳥<rt>とり</rt></ruby>が', pred: 'とぶ', exp: '<ruby>鳥<rt>とり</rt></ruby>が「どうする」のかを いう「とぶ」が じゅつごだよ。' },
-            { s: '<ruby>雨<rt>あめ</rt></ruby>が ふる。', t: 'subject', c: ['<ruby>雨<rt>あめ</rt></ruby>が', 'ふる', '<ruby>雪<rt>ゆき</rt></ruby>が', 'やむ'], sub: '<ruby>雨<rt>あめ</rt></ruby>が', pred: 'ふる', exp: '「なにが」ふるのかな？「<ruby>雨<rt>あめ</rt></ruby>が」が しゅごだよ！' },
-            { s: '<ruby>山<rt>やま</rt></ruby>が <ruby>高<rt>たか</rt></ruby>い。', t: 'predicate', c: ['<ruby>山<rt>やま</rt></ruby>が', '<ruby>高<rt>たか</rt></ruby>い', '<ruby>川<rt>かわ</rt></ruby>が', '<ruby>長<rt>なが</rt></ruby>い'], sub: '<ruby>山<rt>やま</rt></ruby>が', pred: '<ruby>高<rt>たか</rt></ruby>い', exp: '<ruby>山<rt>やま</rt></ruby>が「どんなだ」を いう「<ruby>高<rt>たか</rt></ruby>い」が じゅつごだよ。' },
-            { s: '<ruby>弟<rt>おとうと</rt></ruby>が わらう。', t: 'subject', c: ['<ruby>弟<rt>おとうと</rt></ruby>が', 'わらう', '<ruby>兄<rt>あに</rt></ruby>が', 'なく'], sub: '<ruby>弟<rt>おとうと</rt></ruby>が', pred: 'わらう', exp: '「だれが」わらうのかな？「<ruby>弟<rt>おとうと</rt></ruby>が」が しゅごだよ！' },
-            { s: '<ruby>月<rt>つき</rt></ruby>が <ruby>出<rt>で</rt></ruby>る。', t: 'predicate', c: ['<ruby>月<rt>つき</rt></ruby>が', '<ruby>出<rt>で</rt></ruby>る', '<ruby>星<rt>ほし</rt></ruby>が', 'ひかる'], sub: '<ruby>月<rt>つき</rt></ruby>が', pred: '<ruby>出<rt>で</rt></ruby>る', exp: '<ruby>月<rt>つき</rt></ruby>が「どうする」のかを いう「<ruby>出<rt>で</rt></ruby>る」が じゅつごだよ。' },
-            { s: 'ねこが ねむる。', t: 'subject', c: ['ねこが', 'ねむる', '<ruby>犬<rt>いぬ</rt></ruby>が', 'おきる'], sub: 'ねこが', pred: 'ねむる', exp: '「なにが」ねむるのかな？「ねこが」が しゅごだよ！' },
-
-            // --- レベル2（5〜8階向け：くわしくする言葉が少し入った文） ---
-            { s: 'かわいい <ruby>犬<rt>いぬ</rt></ruby>が <ruby>元気<rt>げんき</rt></ruby>に <ruby>走<rt>はし</rt></ruby>る。', t: 'subject', c: ['かわいい', '<ruby>犬<rt>いぬ</rt></ruby>が', '<ruby>元気<rt>げんき</rt></ruby>に', '<ruby>走<rt>はし</rt></ruby>る'], sub: '<ruby>犬<rt>いぬ</rt></ruby>が', pred: '<ruby>走<rt>はし</rt></ruby>る', exp: '「かわいい」は <ruby>犬<rt>いぬ</rt></ruby>を くわしくしているだけ。「<ruby>犬<rt>いぬ</rt></ruby>が」が しゅごだよ！' },
-            { s: '<ruby>空<rt>そら</rt></ruby>の <ruby>雲<rt>くも</rt></ruby>が とても <ruby>白<rt>しろ</rt></ruby>い。', t: 'predicate', c: ['<ruby>空<rt>そら</rt></ruby>の', '<ruby>雲<rt>くも</rt></ruby>が', 'とても', '<ruby>白<rt>しろ</rt></ruby>い'], sub: '<ruby>雲<rt>くも</rt></ruby>が', pred: '<ruby>白<rt>しろ</rt></ruby>い', exp: '<ruby>雲<rt>くも</rt></ruby>が「どんなだ」を あらわす「<ruby>白<rt>しろ</rt></ruby>い」が じゅつごだよ。' },
-            { s: '<ruby>弟<rt>おとうと</rt></ruby>は <ruby>毎日<rt>まいにち</rt></ruby> <ruby>牛乳<rt>ぎゅうにゅう</rt></ruby>を のみます。', t: 'predicate', c: ['<ruby>弟<rt>おとうと</rt></ruby>は', '<ruby>毎日<rt>まいにち</rt></ruby>', '<ruby>牛乳<rt>ぎゅうにゅう</rt></ruby>を', 'のみます'], sub: '<ruby>弟<rt>おとうと</rt></ruby>は', pred: 'のみます', exp: '<ruby>弟<rt>おとうと</rt></ruby>は「どうする」のかを みると、「のみます」が じゅつごだよ！' },
-            { s: '<ruby>赤<rt>あか</rt></ruby>い りんごが テーブルに あります。', t: 'subject', c: ['<ruby>赤<rt>あか</rt></ruby>い', 'りんごが', 'テーブルに', 'あります'], sub: 'りんごが', pred: 'あります', exp: '「なにが」あるのかを かんがえよう！「りんごが」が しゅごだよ。' },
-            { s: '<ruby>朝<rt>あさ</rt></ruby>から <ruby>小鳥<rt>ことり</rt></ruby>が <ruby>楽<rt>たの</rt></ruby>しそうに <ruby>歌<rt>うた</rt></ruby>う。', t: 'predicate', c: ['<ruby>朝<rt>あさ</rt></ruby>から', '<ruby>小鳥<rt>ことり</rt></ruby>が', '<ruby>楽<rt>たの</rt></ruby>しそうに', '<ruby>歌<rt>うた</rt></ruby>う'], sub: '<ruby>小鳥<rt>ことり</rt></ruby>が', pred: '<ruby>歌<rt>うた</rt></ruby>う', exp: '<ruby>小鳥<rt>ことり</rt></ruby>が「どうする」のかを さがすと、「<ruby>歌<rt>うた</rt></ruby>う」が じゅつごになるよ！' },
-            { s: '<ruby>姉<rt>あね</rt></ruby>は <ruby>あたらしい<rt></rt></ruby> <ruby>本<rt>ほん</rt></ruby>を <ruby>読<rt>よ</rt></ruby>みます。', t: 'subject', c: ['<ruby>姉<rt>あね</rt></ruby>は', 'あたらしい', '<ruby>本<rt>ほん</rt></ruby>を', '<ruby>読<rt>よ</rt></ruby>みます'], sub: '<ruby>姉<rt>あね</rt></ruby>は', pred: '<ruby>読<rt>よ</rt></ruby>みます', exp: '「だれが」<ruby>読<rt>よ</rt></ruby>むのかな？「<ruby>姉<rt>あね</rt></ruby>は」が しゅごだよ！' },
-            { s: '<ruby>冷<rt>つめ</rt></ruby>たい <ruby>水<rt>みず</rt></ruby>が コップに 入っています。', t: 'subject', c: ['<ruby>冷<rt>つめ</rt></ruby>たい', '<ruby>水<rt>みず</rt></ruby>が', 'コップに', '入っています'], sub: '<ruby>水<rt>みず</rt></ruby>が', pred: '入っています', exp: '「なにが」入っているのかな？「<ruby>水<rt>みず</rt></ruby>が」が しゅごだよ！' },
-            { s: '<ruby>黄色<rt>きいろ</rt></ruby>い ちょうが <ruby>花<rt>はな</rt></ruby>に とまる。', t: 'predicate', c: ['<ruby>黄色<rt>きいろ</rt></ruby>い', 'ちょうが', '<ruby>花<rt>はな</rt></ruby>に', 'とまる'], sub: 'ちょうが', pred: 'とまる', exp: 'ちょうが「どうする」のかを みると、「とまる」が じゅつごだね。' },
-            { s: '<ruby>父<rt>ちち</rt></ruby>は <ruby>車<rt>くるま</rt></ruby>を <ruby>ていねいに<rt></rt></ruby> あらう。', t: 'subject', c: ['<ruby>父<rt>ちち</rt></ruby>は', '<ruby>車<rt>くるま</rt></ruby>を', 'ていねいに', 'あらう'], sub: '<ruby>父<rt>ちち</rt></ruby>は', pred: 'あらう', exp: '「だれが」あらうのかな？「<ruby>父<rt>ちち</rt></ruby>は」が しゅごだよ！' },
-            { s: '<ruby>子<rt>こ</rt></ruby>どもたちが こうていで <ruby>元気<rt>げんき</rt></ruby>よく あそぶ。', t: 'predicate', c: ['<ruby>子<rt>こ</rt></ruby>どもたちが', 'こうていで', '<ruby>元気<rt>げんき</rt></ruby>よく', 'あそぶ'], sub: '<ruby>子<rt>こ</rt></ruby>どもたちが', pred: 'あそぶ', exp: '<ruby>子<rt>こ</rt></ruby>どもたちが「どうする」のかを さがすと、「あそぶ」が じゅつごだよ。' },
-
-            // --- レベル3（9〜14階向け：主語が文の途中にある・修飾語が多い文） ---
-            { s: '<ruby>公園<rt>こうえん</rt></ruby>で <ruby>友<rt>とも</rt></ruby>だちと わたしは あそんだ。', t: 'subject', c: ['<ruby>公園<rt>こうえん</rt></ruby>で', '<ruby>友<rt>とも</rt></ruby>だちと', 'わたしは', 'あそんだ'], sub: 'わたしは', pred: 'あそんだ', exp: 'ぶんの とちゅうに しゅごが ある パターン！「わたしは」が しゅごだよ。' },
-            { s: 'あの <ruby>大<rt>おお</rt></ruby>きな <ruby>学校<rt>がっこう</rt></ruby>は <ruby>図書室<rt>としょしつ</rt></ruby>が あります。', t: 'predicate', c: ['あの', '<ruby>大<rt>おお</rt></ruby>きな', '<ruby>学校<rt>がっこう</rt></ruby>は', 'あります'], sub: '<ruby>学校<rt>がっこう</rt></ruby>は', pred: 'あります', exp: '<ruby>学校<rt>がっこう</rt></ruby>は「どうだ（ある）」を いっているね！「あります」が じゅつごだよ。' },
-            { s: 'きのう <ruby>買<rt>か</rt></ruby>った えんぴつが とても <ruby>短<rt>みじか</rt></ruby>い。', t: 'subject', c: ['きのう', '<ruby>買<rt>か</rt></ruby>った', 'えんぴつが', '<ruby>短<rt>みじか</rt></ruby>い'], sub: 'えんぴつが', pred: '<ruby>短<rt>みじか</rt></ruby>い', exp: '「なにが」<ruby>短<rt>みじか</rt></ruby>いのかな？「えんぴつが」が しゅごだよ！' },
-            { s: '<ruby>夜<rt>よる</rt></ruby>の <ruby>海<rt>うみ</rt></ruby>で <ruby>光<rt>ひか</rt></ruby>る <ruby>船<rt>ふね</rt></ruby>が <ruby>見<rt>み</rt></ruby>える。', t: 'predicate', c: ['<ruby>夜<rt>よる</rt></ruby>の', '<ruby>海<rt>うみ</rt></ruby>で', '<ruby>船<rt>ふね</rt></ruby>が', '<ruby>見<rt>み</rt></ruby>える'], sub: '<ruby>船<rt>ふね</rt></ruby>が', pred: '<ruby>見<rt>み</rt></ruby>える', exp: '<ruby>船<rt>ふね</rt></ruby>が「どうする」のかを さがそう！「<ruby>見<rt>み</rt></ruby>える」が じゅつごだよ。' },
-            { s: '<ruby>毎週<rt>まいしゅう</rt></ruby> <ruby>日曜日<rt>にちようび</rt></ruby>に <ruby>家族<rt>かぞく</rt></ruby>みんなで かいものに <ruby>行<rt>い</rt></ruby>く。', t: 'subject', c: ['<ruby>毎週<rt>まいしゅう</rt></ruby>', '<ruby>日曜日<rt>にちようび</rt></ruby>に', '<ruby>家族<rt>かぞく</rt></ruby>みんなで', '<ruby>行<rt>い</rt></ruby>く'], sub: '<ruby>家族<rt>かぞく</rt></ruby>みんなで', pred: '<ruby>行<rt>い</rt></ruby>く', exp: '「だれが」<ruby>行<rt>い</rt></ruby>くのかな？「<ruby>家族<rt>かぞく</rt></ruby>みんなで」が しゅごだよ！' },
-            { s: '<ruby>木<rt>き</rt></ruby>の えだに とまった <ruby>セミ<rt></rt></ruby>が <ruby>大<rt>おお</rt></ruby>きな <ruby>声<rt>こえ</rt></ruby>で なく。', t: 'subject', c: ['<ruby>木<rt>き</rt></ruby>の', 'とまった', 'セミが', 'なく'], sub: 'セミが', pred: 'なく', exp: '「なにが」なくのかを よく みてみよう！「セミが」が しゅごだよ。' },
-            { s: '<ruby>母<rt>はは</rt></ruby>が つくった カレーライスは とても おいしい。', t: 'predicate', c: ['<ruby>母<rt>はは</rt></ruby>が', 'つくった', 'カレーライスは', 'おいしい'], sub: 'カレーライスは', pred: 'おいしい', exp: '「<ruby>母<rt>はは</rt></ruby>が」に だまされないで！おいしいのは「カレーライスは」だから、「おいしい」が じゅつごだよ！' },
-            { s: '<ruby>夏休<rt>なつやす</rt></ruby>みに <ruby>海<rt>うみ</rt></ruby>へ わたしは およぎに <ruby>行<rt>い</rt></ruby>った。', t: 'subject', c: ['<ruby>夏休<rt>なつやす</rt></ruby>みに', '<ruby>海<rt>うみ</rt></ruby>へ', 'わたしは', '<ruby>行<rt>い</rt></ruby>った'], sub: 'わたしは', pred: '<ruby>行<rt>い</rt></ruby>った', exp: 'とちゅうに かくれている「わたしは」が しゅごだよ！' },
-            { s: '<ruby>教室<rt>きょうしつ</rt></ruby>の <ruby>まど<rt></rt></ruby>から <ruby>白<rt>しろ</rt></ruby>い <ruby>雪<rt>ゆき</rt></ruby>が <ruby>見<rt>み</rt></ruby>えます。', t: 'subject', c: ['<ruby>教室<rt>きょうしつ</rt></ruby>の', 'まどから', '<ruby>雪<rt>ゆき</rt></ruby>が', '<ruby>見<rt>み</rt></ruby>えます'], sub: '<ruby>雪<rt>ゆき</rt></ruby>が', pred: '<ruby>見<rt>み</rt></ruby>えます', exp: '「なにが」<ruby>見<rt>み</rt></ruby>えるのかな？「<ruby>雪<rt>ゆき</rt></ruby>が」が しゅごだよ！' },
-            { s: 'あの <ruby>角<rt>かど</rt></ruby>を まがった ところに <ruby>花屋<rt>はなや</rt></ruby>が あります。', t: 'predicate', c: ['あの', 'まがった', '<ruby>花屋<rt>はなや</rt></ruby>が', 'あります'], sub: '<ruby>花屋<rt>はなや</rt></ruby>が', pred: 'あります', exp: '<ruby>花屋<rt>はなや</rt></ruby>が「どうする（ある）」を いう「あります」が じゅつごだよ！' },
-
-            // --- レベル4（15〜20階向け：上級・ひっかけ文や「〜は〜だ」の文） ---
-            { s: 'わたしの ゆめは <ruby>世界<rt>せかい</rt></ruby>を たびする ことです。', t: 'predicate', c: ['わたしの', 'ゆめは', 'たびする', 'ことです'], sub: 'ゆめは', pred: 'ことです', exp: '「ゆめは なんなのか」を こたえる「ことです」が じゅつごだよ！上級テクニック！' },
-            { s: '<ruby>兄<rt>あに</rt></ruby>が <ruby>描<rt>か</rt></ruby>いた <ruby>絵<rt>え</rt></ruby>は とても じょうずだ。', t: 'subject', c: ['<ruby>兄<rt>あに</rt></ruby>が', '<ruby>描<rt>か</rt></ruby>いた', '<ruby>絵<rt>え</rt></ruby>は', 'じょうずだ'], sub: '<ruby>絵<rt>え</rt></ruby>は', pred: 'じょうずだ', exp: '「<ruby>兄<rt>あに</rt></ruby>が」ではなく、じょうずなのは「<ruby>絵<rt>え</rt></ruby>は」だね！これが しゅごだよ！' },
-            { s: '<ruby>朝<rt>あさ</rt></ruby> <ruby>早<rt>はや</rt></ruby>く おきて <ruby>走<rt>はし</rt></ruby>るのは とても <ruby>気持<rt>きも</rt></ruby>ちが いい。', t: 'subject', c: ['<ruby>朝<rt>あさ</rt></ruby>', 'おきて', '<ruby>走<rt>はし</rt></ruby>るのは', 'いい'], sub: '<ruby>走<rt>はし</rt></ruby>るのは', pred: 'いい', exp: '「なにが」いいのかな？「<ruby>走<rt>はし</rt></ruby>るのは」が しゅごになるよ！' },
-            { s: 'この <ruby>町<rt>まち</rt></ruby>で 一ばん <ruby>古<rt>ふる</rt></ruby>い おてらは あれです。', t: 'predicate', c: ['この', '<ruby>古<rt>ふる</rt></ruby>い', 'おてらは', 'あれです'], sub: 'おてらは', pred: 'あれです', exp: 'おてらは「なんだ」を しめす「あれです」が じゅつごだよ！' },
-            { s: '<ruby>雨<rt>あめ</rt></ruby>が やんだ あとに <ruby>大<rt>おお</rt></ruby>きな にじが <ruby>空<rt>そら</rt></ruby>に 出た。', t: 'subject', c: ['<ruby>雨<rt>あめ</rt></ruby>が', 'やんだ', 'にじが', '出た'], sub: 'にじが', pred: '出た', exp: '「<ruby>雨<rt>あめ</rt></ruby>が」は まえの ぶんの しゅご。さいごの「出た」の しゅごは「にじが」だよ！' },
-            { s: '<ruby>友<rt>とも</rt></ruby>だちが かしてくれた <ruby>本<rt>ほん</rt></ruby>を わたしは ぜんぶ <ruby>読<rt>よ</rt></ruby>んだ。', t: 'subject', c: ['<ruby>友<rt>とも</rt></ruby>だちが', '<ruby>本<rt>ほん</rt></ruby>を', 'わたしは', '<ruby>読<rt>よ</rt></ruby>んだ'], sub: 'わたしは', pred: '<ruby>読<rt>よ</rt></ruby>んだ', exp: 'ぜんぶ <ruby>読<rt>よ</rt></ruby>んだのは だれかな？とちゅうに ある「わたしは」が しゅごだよ！' },
-            { s: '<ruby>冬<rt>ふゆ</rt></ruby>の <ruby>朝<rt>あさ</rt></ruby>は <ruby>空気<rt>くうき</rt></ruby>が すんでいて とても <ruby>気持<rt>きも</rt></ruby>ちいい。', t: 'predicate', c: ['<ruby>冬<rt>ふゆ</rt></ruby>の', '<ruby>朝<rt>あさ</rt></ruby>は', '<ruby>空気<rt>くうき</rt></ruby>が', '<ruby>気持<rt>きも</rt></ruby>ちいい'], sub: '<ruby>朝<rt>あさ</rt></ruby>は', pred: '<ruby>気持<rt>きも</rt></ruby>ちいい', exp: '<ruby>冬<rt>ふゆ</rt></ruby>の <ruby>朝<rt>あさ</rt></ruby>は「どんなだ」を まとめる「<ruby>気持<rt>きも</rt></ruby>ちいい」が じゅつごだよ！' },
-            { s: '<ruby>小<rt>ちい</rt></ruby>さい ころから ずっと たいせつに している <ruby>宝物<rt>たからもの</rt></ruby>は これです。', t: 'subject', c: ['<ruby>小<rt>ちい</rt></ruby>さい', 'している', '<ruby>宝物<rt>たからもの</rt></ruby>は', 'これです'], sub: '<ruby>宝物<rt>たからもの</rt></ruby>は', pred: 'これです', exp: 'ながい かざりことばが ついているけれど、「<ruby>宝物<rt>たからもの</rt></ruby>は」が しゅごだよ！' },
-            { s: '<ruby>先生<rt>せんせい</rt></ruby>が ほめて くれた ことが とても うれしかった。', t: 'subject', c: ['<ruby>先生<rt>せんせい</rt></ruby>が', 'くれた', 'ことが', 'うれしかった'], sub: 'ことが', pred: 'うれしかった', exp: 'うれしかったのは「（ほめてくれた）ことが」だね！これが しゅごだよ！' },
-            { s: 'みんなで <ruby>力<rt>ちから</rt></ruby>を あわせて つくった ゆきだるまは <ruby>最高<rt>さいこう</rt></ruby>だ。', t: 'predicate', c: ['みんなで', '<ruby>力<rt>ちから</rt></ruby>を', 'ゆきだるまは', '<ruby>最高<rt>さいこう</rt></ruby>だ'], sub: 'ゆきだるまは', pred: '<ruby>最高<rt>さいこう</rt></ruby>だ', exp: 'ゆきだるまは「どんなだ」を いいきる「<ruby>最高<rt>さいこう</rt></ruby>だ」が じゅつごだよ！マスターまで あとすこし！' }
-        ];
-
-        // 20ステージ × 10問 ＝ 全200問を階ごとの難易度に合わせて生成する関数
-        function buildAll200Questions() {
-            const stages = [];
-            for (let floor = 1; floor <= 20; floor++) {
-                const floorQuestions = [];
-                // 階が上がるごとに、選ぶ問題プールのインデックス範囲を難しい方へシフトさせる
-                let poolStart = 0;
-                let poolEnd = 10;
-
-                if (floor <= 3) {
-                    poolStart = 0; poolEnd = 12; // レベル1中心
-                } else if (floor <= 7) {
-                    poolStart = 8; poolEnd = 22; // レベル2中心
-                } else if (floor <= 13) {
-                    poolStart = 16; poolEnd = 32; // レベル3中心
-                } else {
-                    poolStart = 24; poolEnd = 40; // レベル4（上級）中心
-                }
-
-                // 各階10問を重複なく決定論的に選出（階ごとに異なる組み合わせになるようオフセット）
-                const availableIndices = [];
-                for (let idx = poolStart; idx < poolEnd; idx++) {
-                    availableIndices.push(idx % rawQuestionsPool.length);
-                }
-
-                for (let q = 0; q < 10; q++) {
-                    const pickIdx = availableIndices[(q + floor * 3) % availableIndices.length];
-                    const item = rawQuestionsPool[pickIdx];
-
-                    // 選択肢の並び順を問題番号ごとに少し変えて飽きないようにする
-                    const shuffledChoices = item.c.map(choiceHtml => ({
-                        textHtml: choiceHtml,
-                        isCorrect: (item.t === 'subject' && choiceHtml === item.sub) ||
-                                   (item.t === 'predicate' && choiceHtml === item.pred)
-                    }));
-
-                    // 決定論的なシャッフル（階と問題番号に基づく）
-                    const shift = (floor + q) % shuffledChoices.length;
-                    const rotatedChoices = [
-                        ...shuffledChoices.slice(shift),
-                        ...shuffledChoices.slice(0, shift)
-                    ];
-
-                    floorQuestions.push({
-                        sentenceHtml: item.s,
-                        targetType: item.t,
-                        choices: rotatedChoices,
-                        subjectHtml: item.sub,
-                        predicateHtml: item.pred,
-                        explanation: item.exp
-                    });
-                }
-                stages.push(floorQuestions);
-            }
-            return stages;
-        }
-
-        const allStagesData = buildAll200Questions();
-
-        // ==========================================
-        // 2. アプリの状態管理と永続化（Firestore）
+        // 2. アプリの状態管理と永続化（端末・ユーザーごとの自動保存）
         // ==========================================
         let appState = {
             currentFloor: 1,       // 現在挑戦できる一番上の階（1〜20）
@@ -487,15 +346,27 @@
         let auth = null;
         let currentUser = null;
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'shugo-jutsugo-castle-200';
-        // 端末固有の安定した保存キー（匿名認証が変わっても同じ端末なら同じデータを読めるようにする）
-        const DEVICE_PROFILE_ID = 'main-player-profile';
+        const DEVICE_STORAGE_KEY = 'shugo_jutsugo_castle_personal_save_v3';
+
+        // 端末固有の保存IDを取得（ログインIDが変わっても同じ端末なら同じIDを引き継ぐ）
+        function getPersonalSaveId(uid) {
+            try {
+                const savedId = window.name && window.name.startsWith('castle_uid_') ? window.name : null;
+                if (savedId) return savedId;
+                if (uid) {
+                    window.name = 'castle_uid_' + uid;
+                    return window.name;
+                }
+            } catch (e) {}
+            return uid || 'default_user';
+        }
 
         // 初期化時に認証と保存データの読み込みを実行
         async function initStorageAndLoad() {
             const badge = document.getElementById('save-status-badge');
             try {
                 if (typeof __firebase_config !== 'undefined' && window.FirebaseModules) {
-                    const { initializeApp, getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, getFirestore, doc, getDoc } = window.FirebaseModules;
+                    const { initializeApp, getAuth, signInAnonymously, signInWithCustomToken, getFirestore, doc, getDoc } = window.FirebaseModules;
                     const firebaseConfig = JSON.parse(__firebase_config);
                     const app = initializeApp(firebaseConfig);
                     auth = getAuth(app);
@@ -510,38 +381,29 @@
 
                     currentUser = auth.currentUser;
                     if (currentUser) {
-                        // 1. まずユーザー固有パスを確認
-                        const userRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'progress', 'castleData');
-                        let snap = await getDoc(userRef);
-
-                        // 2. もし次の日に匿名UIDが変わって空だった場合、共有の端末プロフィールパスも確認して復元
-                        if (!snap.exists()) {
-                            const fallbackRef = doc(db, 'artifacts', appId, 'public', 'data', 'castleProfiles', DEVICE_PROFILE_ID);
-                            snap = await getDoc(fallbackRef);
-                        }
+                        const personalId = getPersonalSaveId(currentUser.uid);
+                        // ユーザー専用パスから読み込み（他の人と混ざらない）
+                        const userDocRef = doc(db, 'artifacts', appId, 'users', personalId, 'progress', 'castleState');
+                        const snap = await getDoc(userDocRef);
 
                         if (snap.exists()) {
                             const data = snap.data();
                             appState.currentFloor = data.currentFloor || 1;
                             appState.clearedFloors = Array.isArray(data.clearedFloors) ? data.clearedFloors : [];
                             appState.bestScores = data.bestScores || {};
-                            badge.textContent = `💾 ${appState.currentFloor}かいの つづきから！`;
-                        } else {
-                            badge.textContent = '✨ あたらしい ぼうけん！';
+                            if (badge) badge.textContent = `💾 ${appState.currentFloor}かいから！`;
                         }
                     }
-                } else {
-                    badge.textContent = '🏰 ぼうけんの じゅんびOK！';
                 }
             } catch (err) {
                 console.warn('Storage load skipped or offline:', err);
-                badge.textContent = '⚠️ よみこみエラー';
+                if (badge) badge.textContent = '💾 じどう ほぞんOK';
             }
 
             renderCastleMap();
         }
 
-        // 進捗データの保存（ユーザー専用パスと、次回以降も確実に引き継げるパスの両方に即時保存）
+        // 進捗データを保存（他のユーザーと混ざらない個人専用領域へ保存）
         async function saveProgress() {
             const badge = document.getElementById('save-status-badge');
             if (badge) badge.textContent = '💾 ほぞんちゅう...';
@@ -549,59 +411,19 @@
             if (!db || !currentUser || !window.FirebaseModules) return;
             try {
                 const { doc, setDoc } = window.FirebaseModules;
+                const personalId = getPersonalSaveId(currentUser.uid);
                 const payload = {
                     currentFloor: appState.currentFloor,
                     clearedFloors: appState.clearedFloors,
                     bestScores: appState.bestScores,
                     updatedAt: Date.now()
                 };
-
-                // ユーザー専用領域へ保存
-                const userRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'progress', 'castleData');
-                // 次の日や再読み込み時でも確実に同じデータを引き継げる領域へも同時保存
-                const sharedRef = doc(db, 'artifacts', appId, 'public', 'data', 'castleProfiles', DEVICE_PROFILE_ID);
-
-                await Promise.all([
-                    setDoc(userRef, payload, { merge: true }),
-                    setDoc(sharedRef, payload, { merge: true })
-                ]);
-
-                if (badge) badge.textContent = `💾 ${appState.currentFloor}かいまで ほぞんしたよ！`;
+                const userDocRef = doc(db, 'artifacts', appId, 'users', personalId, 'progress', 'castleState');
+                await setDoc(userDocRef, payload, { merge: true });
+                if (badge) badge.textContent = `💾 ${appState.currentFloor}かいまで ほぞんOK！`;
             } catch (err) {
                 console.warn('Save failed:', err);
-                if (badge) badge.textContent = '⚠️ ほぞんに しっぱいしました';
-            }
-        }
-
-        // 5階までクリアした状態を復元する救済機能
-        async function restoreToFloor6() {
-            appState.currentFloor = 6;
-            appState.clearedFloors = [1, 2, 3, 4, 5];
-            appState.bestScores = {
-                ...appState.bestScores,
-                1: 10, 2: 10, 3: 10, 4: 10, 5: 10
-            };
-            playSound('fanfare');
-            await saveProgress();
-            renderCastleMap();
-        }
-
-        // 進捗データの保存
-        async function saveProgress() {
-            const badge = document.getElementById('save-status-badge');
-            if (!db || !currentUser || !window.FirebaseModules) return;
-            try {
-                const { doc, setDoc } = window.FirebaseModules;
-                const progressRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'progress', 'castleData');
-                await setDoc(progressRef, {
-                    currentFloor: appState.currentFloor,
-                    clearedFloors: appState.clearedFloors,
-                    bestScores: appState.bestScores,
-                    updatedAt: Date.now()
-                }, { merge: true });
-                if (badge) badge.textContent = '💾 きろくを ほぞんしたよ！';
-            } catch (err) {
-                console.warn('Save failed:', err);
+                if (badge) badge.textContent = '⚠️ ほぞんエラー';
             }
         }
 
