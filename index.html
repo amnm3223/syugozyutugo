@@ -496,24 +496,58 @@
         let auth = null;
         let currentUser = null;
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'shugo-jutsugo-castle-200';
-        const DEVICE_STORAGE_KEY = 'shugo_jutsugo_castle_personal_save_v3';
+        const DEVICE_STORAGE_KEY = 'shugo_jutsugo_castle_device_save_v1';
 
-        // 端末固有の保存IDを取得（ログインIDが変わっても同じ端末なら同じIDを引き継ぐ）
-        function getPersonalSaveId(uid) {
+        // 端末（localStorage）からデータを確実に読み込む
+        function loadFromDeviceStorage() {
             try {
-                const savedId = window.name && window.name.startsWith('castle_uid_') ? window.name : null;
-                if (savedId) return savedId;
-                if (uid) {
-                    window.name = 'castle_uid_' + uid;
-                    return window.name;
+                const raw = window.localStorage.getItem(DEVICE_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        appState.currentFloor = Number(parsed.currentFloor) || 1;
+                        appState.clearedFloors = Array.isArray(parsed.clearedFloors) ? parsed.clearedFloors : [];
+                        appState.bestScores = parsed.bestScores && typeof parsed.bestScores === 'object' ? parsed.bestScores : {};
+                        return true;
+                    }
                 }
-            } catch (e) {}
-            return uid || 'default_user';
+            } catch (e) {
+                console.warn('localStorage load failed:', e);
+            }
+            return false;
         }
 
-        // 初期化時に認証と保存データの読み込みを実行
+        // 端末（localStorage）へデータを即座に書き込む
+        function saveToDeviceStorage() {
+            try {
+                const payload = {
+                    currentFloor: appState.currentFloor,
+                    clearedFloors: appState.clearedFloors,
+                    bestScores: appState.bestScores,
+                    updatedAt: Date.now()
+                };
+                window.localStorage.setItem(DEVICE_STORAGE_KEY, JSON.stringify(payload));
+                return true;
+            } catch (e) {
+                console.warn('localStorage save failed:', e);
+                return false;
+            }
+        }
+
+        // 初期化時に端末データの読み込みとクラウド同期を実行
         async function initStorageAndLoad() {
             const badge = document.getElementById('save-status-badge');
+
+            // 1. まず自分の端末（localStorage）から即座に復元する
+            const hasLocalData = loadFromDeviceStorage();
+            if (hasLocalData && badge) {
+                badge.textContent = `💾 ${appState.currentFloor}かいから！`;
+            }
+
+            // 先に画面を描画して待たせない
+            renderCastleMap();
+
+            // 2. バックグラウンドでクラウドにも接続（使える環境の場合のみ同期）
             try {
                 if (typeof __firebase_config !== 'undefined' && window.FirebaseModules) {
                     const { initializeApp, getAuth, signInAnonymously, signInWithCustomToken, getFirestore, doc, getDoc } = window.FirebaseModules;
@@ -522,7 +556,6 @@
                     auth = getAuth(app);
                     db = getFirestore(app);
 
-                    // RULE 3: Auth Before Queries
                     if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
                         await signInWithCustomToken(auth, __initial_auth_token);
                     } else {
@@ -530,50 +563,51 @@
                     }
 
                     currentUser = auth.currentUser;
-                    if (currentUser) {
-                        const personalId = getPersonalSaveId(currentUser.uid);
-                        // ユーザー専用パスから読み込み（他の人と混ざらない）
-                        const userDocRef = doc(db, 'artifacts', appId, 'users', personalId, 'progress', 'castleState');
+                    // 端末側にデータがまだ無い場合のみクラウドから復元する
+                    if (currentUser && !hasLocalData) {
+                        const userDocRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'progress', 'castleState');
                         const snap = await getDoc(userDocRef);
 
                         if (snap.exists()) {
                             const data = snap.data();
-                            appState.currentFloor = data.currentFloor || 1;
+                            appState.currentFloor = Number(data.currentFloor) || 1;
                             appState.clearedFloors = Array.isArray(data.clearedFloors) ? data.clearedFloors : [];
                             appState.bestScores = data.bestScores || {};
+                            saveToDeviceStorage();
                             if (badge) badge.textContent = `💾 ${appState.currentFloor}かいから！`;
+                            renderCastleMap();
                         }
                     }
                 }
             } catch (err) {
-                console.warn('Storage load skipped or offline:', err);
-                if (badge) badge.textContent = '💾 じどう ほぞんOK';
+                console.warn('Cloud sync skipped:', err);
             }
-
-            renderCastleMap();
         }
 
-        // 進捗データを保存（他のユーザーと混ざらない個人専用領域へ保存）
+        // 進捗データを端末（localStorage）へ確実に保存する
         async function saveProgress() {
             const badge = document.getElementById('save-status-badge');
-            if (badge) badge.textContent = '💾 ほぞんちゅう...';
 
+            // 自分の端末（localStorage）へ即座に保存
+            const savedLocally = saveToDeviceStorage();
+            if (savedLocally && badge) {
+                badge.textContent = `💾 ${appState.currentFloor}かいまで ほぞんOK！`;
+            }
+
+            // クラウドが利用可能な場合はバックアップも保存
             if (!db || !currentUser || !window.FirebaseModules) return;
             try {
                 const { doc, setDoc } = window.FirebaseModules;
-                const personalId = getPersonalSaveId(currentUser.uid);
                 const payload = {
                     currentFloor: appState.currentFloor,
                     clearedFloors: appState.clearedFloors,
                     bestScores: appState.bestScores,
                     updatedAt: Date.now()
                 };
-                const userDocRef = doc(db, 'artifacts', appId, 'users', personalId, 'progress', 'castleState');
+                const userDocRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'progress', 'castleState');
                 await setDoc(userDocRef, payload, { merge: true });
-                if (badge) badge.textContent = `💾 ${appState.currentFloor}かいまで ほぞんOK！`;
             } catch (err) {
-                console.warn('Save failed:', err);
-                if (badge) badge.textContent = '⚠️ ほぞんエラー';
+                console.warn('Cloud backup skipped:', err);
             }
         }
 
@@ -1094,6 +1128,9 @@
                 clearedFloors: [],
                 bestScores: {}
             };
+            try {
+                window.localStorage.removeItem(DEVICE_STORAGE_KEY);
+            } catch (e) {}
             await saveProgress();
             closeResetModal();
             renderCastleMap();
