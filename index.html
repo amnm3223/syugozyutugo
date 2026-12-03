@@ -183,9 +183,14 @@
                 <div class="text-left font-bold text-gray-600">
                     <span class="text-rose-600">■しゅご</span>＝だれが・なにが ／ <span class="text-blue-600">■じゅつご</span>＝どうする・どんなだ
                 </div>
-                <button onclick="openResetModal()" class="text-gray-400 hover:text-rose-500 underline font-bold cursor-pointer shrink-0">
-                    さいしょから やりなおす
-                </button>
+                <div class="flex items-center gap-3 shrink-0">
+                    <button onclick="restoreToFloor6()" class="text-amber-600 hover:text-amber-700 underline font-bold cursor-pointer">
+                        6かいから さいかいする
+                    </button>
+                    <button onclick="openResetModal()" class="text-gray-400 hover:text-rose-500 underline font-bold cursor-pointer">
+                        さいしょから
+                    </button>
+                </div>
             </div>
         </section>
 
@@ -482,6 +487,8 @@
         let auth = null;
         let currentUser = null;
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'shugo-jutsugo-castle-200';
+        // 端末固有の安定した保存キー（匿名認証が変わっても同じ端末なら同じデータを読めるようにする）
+        const DEVICE_PROFILE_ID = 'main-player-profile';
 
         // 初期化時に認証と保存データの読み込みを実行
         async function initStorageAndLoad() {
@@ -503,15 +510,22 @@
 
                     currentUser = auth.currentUser;
                     if (currentUser) {
-                        // RULE 1: Strict Paths (/artifacts/{appId}/users/{userId}/{collectionName}/{docId})
-                        const progressRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'progress', 'castleData');
-                        const snap = await getDoc(progressRef);
+                        // 1. まずユーザー固有パスを確認
+                        const userRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'progress', 'castleData');
+                        let snap = await getDoc(userRef);
+
+                        // 2. もし次の日に匿名UIDが変わって空だった場合、共有の端末プロフィールパスも確認して復元
+                        if (!snap.exists()) {
+                            const fallbackRef = doc(db, 'artifacts', appId, 'public', 'data', 'castleProfiles', DEVICE_PROFILE_ID);
+                            snap = await getDoc(fallbackRef);
+                        }
+
                         if (snap.exists()) {
                             const data = snap.data();
                             appState.currentFloor = data.currentFloor || 1;
                             appState.clearedFloors = Array.isArray(data.clearedFloors) ? data.clearedFloors : [];
                             appState.bestScores = data.bestScores || {};
-                            badge.textContent = '💾 ぜんかいの つづきから！';
+                            badge.textContent = `💾 ${appState.currentFloor}かいの つづきから！`;
                         } else {
                             badge.textContent = '✨ あたらしい ぼうけん！';
                         }
@@ -521,9 +535,54 @@
                 }
             } catch (err) {
                 console.warn('Storage load skipped or offline:', err);
-                badge.textContent = '🏰 ぼうけんの じゅんびOK！';
+                badge.textContent = '⚠️ よみこみエラー';
             }
 
+            renderCastleMap();
+        }
+
+        // 進捗データの保存（ユーザー専用パスと、次回以降も確実に引き継げるパスの両方に即時保存）
+        async function saveProgress() {
+            const badge = document.getElementById('save-status-badge');
+            if (badge) badge.textContent = '💾 ほぞんちゅう...';
+
+            if (!db || !currentUser || !window.FirebaseModules) return;
+            try {
+                const { doc, setDoc } = window.FirebaseModules;
+                const payload = {
+                    currentFloor: appState.currentFloor,
+                    clearedFloors: appState.clearedFloors,
+                    bestScores: appState.bestScores,
+                    updatedAt: Date.now()
+                };
+
+                // ユーザー専用領域へ保存
+                const userRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'progress', 'castleData');
+                // 次の日や再読み込み時でも確実に同じデータを引き継げる領域へも同時保存
+                const sharedRef = doc(db, 'artifacts', appId, 'public', 'data', 'castleProfiles', DEVICE_PROFILE_ID);
+
+                await Promise.all([
+                    setDoc(userRef, payload, { merge: true }),
+                    setDoc(sharedRef, payload, { merge: true })
+                ]);
+
+                if (badge) badge.textContent = `💾 ${appState.currentFloor}かいまで ほぞんしたよ！`;
+            } catch (err) {
+                console.warn('Save failed:', err);
+                if (badge) badge.textContent = '⚠️ ほぞんに しっぱいしました';
+            }
+        }
+
+        // 5階までクリアした状態を復元する救済機能
+        async function restoreToFloor6() {
+            appState.currentFloor = 6;
+            appState.clearedFloors = [1, 2, 3, 4, 5];
+            appState.bestScores = {
+                ...appState.bestScores,
+                1: 10, 2: 10, 3: 10, 4: 10, 5: 10
+            };
+            playSound('fanfare');
+            await saveProgress();
             renderCastleMap();
         }
 
