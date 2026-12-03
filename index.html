@@ -206,7 +206,7 @@
             <!-- すごろく進捗マップ（10マス） -->
             <div class="mb-5 bg-emerald-50/80 border-2 border-emerald-200 rounded-2xl p-3 sm:p-4">
                 <div class="flex items-center justify-between text-xs sm:text-sm font-bold text-emerald-700 mb-2 px-1">
-                    <span>🚩 スタート</span>
+                    <span id="sugoroku-mode-label">🚩 スタート</span>
                     <span>あと <span id="remaining-steps" class="text-base sm:text-lg font-black text-amber-600">10</span> もん せいかいで つぎの かいへ！</span>
                     <span>🪜 つぎの<ruby>階<rt>かい</rt></ruby></span>
                 </div>
@@ -328,6 +328,7 @@
     <script>
         // ==========================================
         // 1. 全20階（全200問）のステージ名と問題データ（小学2年生までに習う漢字のみ）
+        //    階が上がるごとに1文が長くなり、難易度もアップします！
         // ==========================================
         const stageNames = [
             "1かい：はじまりの へや",
@@ -352,105 +353,251 @@
             "20かい：おうさまの ちょうじょう"
         ];
 
-        // 20階 × 10問 ＝ 200問の自動生成＋厳選問題リスト（すべて小2までの漢字＋ふりがな）
-        const baseTemplates = [
-            // レベル1（1〜4階）：基本の短い文
-            {
-                s: "わたしは", p: "<ruby>好<rt>す</rt></ruby>きです。",
-                sent: "わたしは <ruby>英語<rt>えいご</rt></ruby>を べんきょうするのが <ruby>好<rt>す</rt></ruby>きです。",
-                wrong: ["<ruby>英語<rt>えいご</rt></ruby>を", "べんきょうするのが", "わたしは <ruby>英語<rt>えいご</rt></ruby>を"],
-                exp: "「だれが？」にあたる「<strong>わたしは</strong>」がしゅご、「どうだ？」にあたる「<strong><ruby>好<rt>す</rt></ruby>きです</strong>」がじゅつごだよ！"
-            },
-            {
-                s: "<ruby>犬<rt>いぬ</rt></ruby>が", p: "<ruby>走<rt>はし</rt></ruby>ります。",
-                sent: "<ruby>犬<rt>いぬ</rt></ruby>が <ruby>元気<rt>げんき</rt></ruby>に <ruby>走<rt>はし</rt></ruby>ります。",
-                wrong: ["<ruby>元気<rt>げんき</rt></ruby>に", "<ruby>犬<rt>いぬ</rt></ruby>が <ruby>元気<rt>げんき</rt></ruby>に", "<ruby>走<rt>はし</rt></ruby>る"],
-                exp: "「なにが？」にあたる「<strong><ruby>犬<rt>いぬ</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>走<rt>はし</rt></ruby>ります</strong>」がじゅつごだよ！"
-            },
-            {
-                s: "<ruby>空<rt>そら</rt></ruby>は", p: "<ruby>青<rt>あお</rt></ruby>いです。",
-                sent: "<ruby>今日<rt>きょう</rt></ruby>の <ruby>空<rt>そら</rt></ruby>は とても <ruby>青<rt>あお</rt></ruby>いです。",
-                wrong: ["<ruby>今日<rt>きょう</rt></ruby>の", "とても", "<ruby>今日<rt>きょう</rt></ruby>の <ruby>空<rt>そら</rt></ruby>は"],
-                exp: "「なにが？」にあたる「<strong><ruby>空<rt>そら</rt></ruby>は</strong>」がしゅご、「どんなだ？」にあたる「<strong><ruby>青<rt>あお</rt></ruby>いです</strong>」がじゅつごだよ！"
-            },
-            {
-                s: "<ruby>弟<rt>おとうと</rt></ruby>が", p: "<ruby>飲<rt>の</rt></ruby>みます。",
-                sent: "<ruby>弟<rt>おとうと</rt></ruby>が <ruby>毎日<rt>まいにち</rt></ruby> <ruby>牛乳<rt>ぎゅうにゅう</rt></ruby>を <ruby>飲<rt>の</rt></ruby>みます。",
-                wrong: ["<ruby>毎日<rt>まいにち</rt></ruby>", "<ruby>牛乳<rt>ぎゅうにゅう</rt></ruby>を", "<ruby>毎日<rt>まいにち</rt></ruby> <ruby>牛乳<rt>ぎゅうにゅう</rt></ruby>を"],
-                exp: "「だれが？」にあたる「<strong><ruby>弟<rt>おとうと</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>飲<rt>の</rt></ruby>みます</strong>」がじゅつごだよ！"
-            },
-            {
-                s: "<ruby>小鳥<rt>ことり</rt></ruby>が", p: "<ruby>歌<rt>うた</rt></ruby>います。",
-                sent: "<ruby>朝<rt>あさ</rt></ruby>から <ruby>小鳥<rt>ことり</rt></ruby>が <ruby>楽<rt>たの</rt></ruby>しく <ruby>歌<rt>うた</rt></ruby>います。",
-                wrong: ["<ruby>朝<rt>あさ</rt></ruby>から", "<ruby>楽<rt>たの</rt></ruby>しく", "<ruby>朝<rt>あさ</rt></ruby>から <ruby>小鳥<rt>ことり</rt></ruby>が"],
-                exp: "「なにが？」にあたる「<strong><ruby>小鳥<rt>ことり</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>歌<rt>うた</rt></ruby>います</strong>」がじゅつごだよ！"
-            },
-            {
-                s: "<ruby>花<rt>はな</rt></ruby>が", p: "さきました。",
-                sent: "<ruby>赤<rt>あか</rt></ruby>い <ruby>花<rt>はな</rt></ruby>が きれいに さきました。",
-                wrong: ["<ruby>赤<rt>あか</rt></ruby>い", "きれいに", "<ruby>赤<rt>あか</rt></ruby>い <ruby>花<rt>はな</rt></ruby>が"],
-                exp: "「なにが？」にあたる「<strong><ruby>花<rt>はな</rt></ruby>が</strong>」がしゅご、「どうした？」にあたる「<strong>さきました</strong>」がじゅつごだよ！"
-            },
-            {
-                s: "<ruby>雲<rt>くも</rt></ruby>が", p: "うかんでいます。",
-                sent: "<ruby>白<rt>しろ</rt></ruby>い <ruby>雲<rt>くも</rt></ruby>が ゆっくり うかんでいます。",
-                wrong: ["<ruby>白<rt>しろ</rt></ruby>い", "ゆっくり", "<ruby>白<rt>しろ</rt></ruby>い <ruby>雲<rt>くも</rt></ruby>が"],
-                exp: "「なにが？」にあたる「<strong><ruby>雲<rt>くも</rt></ruby>が</strong>」がしゅご、「どうしている？」にあたる「<strong>うかんでいます</strong>」がじゅつごだよ！"
-            },
-            {
-                s: "<ruby>友<rt>とも</rt></ruby>だちと", p: "あそびます。",
-                sent: "わたしは <ruby>公園<rt>こうえん</rt></ruby>で <ruby>友<rt>とも</rt></ruby>だちと あそびます。",
-                wrong: ["<ruby>公園<rt>こうえん</rt></ruby>で", "<ruby>友<rt>とも</rt></ruby>だちと", "<ruby>公園<rt>こうえん</rt></ruby>で <ruby>友<rt>とも</rt></ruby>だちと"],
-                exp: "このぶんの しゅごは「<strong>わたしは</strong>」、じゅつごは「<strong>あそびます</strong>」だよ！",
-                overrideS: "わたしは"
-            },
-            {
-                s: "<ruby>魚<rt>さかな</rt></ruby>が", p: "およいでいます。",
-                sent: "<ruby>川<rt>かわ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>を <ruby>魚<rt>さかな</rt></ruby>が およいでいます。",
-                wrong: ["<ruby>川<rt>かわ</rt></ruby>の", "<ruby>中<rt>なか</rt></ruby>を", "<ruby>川<rt>かわ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>を"],
-                exp: "「なにが？」にあたる「<strong><ruby>魚<rt>さかな</rt></ruby>が</strong>」がしゅご、「どうしている？」にあたる「<strong>およいでいます</strong>」がじゅつごだよ！"
-            },
-            {
-                s: "<ruby>電車<rt>でんしゃ</rt></ruby>が", p: "<ruby>来<rt>き</rt></ruby>ました。",
-                sent: "<ruby>大<rt>おお</rt></ruby>きな <ruby>電車<rt>でんしゃ</rt></ruby>が もうすぐ <ruby>来<rt>き</rt></ruby>ました。",
-                wrong: ["<ruby>大<rt>おお</rt></ruby>きな", "もうすぐ", "<ruby>大<rt>おお</rt></ruby>きな <ruby>電車<rt>でんしゃ</rt></ruby>が"],
-                exp: "「なにが？」にあたる「<strong><ruby>電車<rt>でんしゃ</rt></ruby>が</strong>」がしゅご、「どうした？」にあたる「<strong><ruby>来<rt>き</rt></ruby>ました</strong>」がじゅつごだよ！"
-            }
+        // 全200問・完全重複なしのオリジナル問題プール（小学2年生までに習う漢字のみ）
+        // 1〜4階(0-39): レベル1 / 5〜8階(40-79): レベル2 / 9〜12階(80-119): レベル3 / 13〜16階(120-159): レベル4 / 17〜20階(160-199): レベル5
+        const unique200Raw = [
+            // === 1〜4階：レベル1（基本の短い文 40問） ===
+            { s: "<ruby>犬<rt>いぬ</rt></ruby>が", p: "<ruby>走<rt>はし</rt></ruby>ります。", sent: "<ruby>犬<rt>いぬ</rt></ruby>が <ruby>走<rt>はし</rt></ruby>ります。", w: ["<ruby>犬<rt>いぬ</rt></ruby>", "<ruby>走<rt>はし</rt></ruby>る", "ワンワン"], exp: "「なにが？」にあたる「<strong><ruby>犬<rt>いぬ</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>走<rt>はし</rt></ruby>ります</strong>」がじゅつごだよ！" },
+            { s: "<ruby>空<rt>そら</rt></ruby>は", p: "<ruby>青<rt>あお</rt></ruby>いです。", sent: "<ruby>空<rt>そら</rt></ruby>は <ruby>青<rt>あお</rt></ruby>いです。", w: ["<ruby>空<rt>そら</rt></ruby>", "<ruby>青<rt>あお</rt></ruby>い", "きれい"], exp: "「なにが？」にあたる「<strong><ruby>空<rt>そら</rt></ruby>は</strong>」がしゅご、「どんなだ？」にあたる「<strong><ruby>青<rt>あお</rt></ruby>いです</strong>」がじゅつごだよ！" },
+            { s: "<ruby>花<rt>はな</rt></ruby>が", p: "さきました。", sent: "<ruby>花<rt>はな</rt></ruby>が さきました。", w: ["<ruby>花<rt>はな</rt></ruby>", "さく", "きれいに"], exp: "「なにが？」にあたる「<strong><ruby>花<rt>はな</rt></ruby>が</strong>」がしゅご、「どうした？」にあたる「<strong>さきました</strong>」がじゅつごだよ！" },
+            { s: "ねこが", p: "ねています。", sent: "ねこが ねています。", w: ["ねこ", "ねる", "ぐっすり"], exp: "「なにが？」にあたる「<strong>ねこが</strong>」がしゅご、「どうしている？」にあたる「<strong>ねています</strong>」がじゅつごだよ！" },
+            { s: "<ruby>雨<rt>あめ</rt></ruby>が", p: "ふります。", sent: "<ruby>雨<rt>あめ</rt></ruby>が ふります。", w: ["<ruby>雨<rt>あめ</rt></ruby>", "ふる", "つよく"], exp: "「なにが？」にあたる「<strong><ruby>雨<rt>あめ</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong>ふります</strong>」がじゅつごだよ！" },
+            { s: "<ruby>星<rt>ほし</rt></ruby>が", p: "<ruby>光<rt>ひか</rt></ruby>ります。", sent: "<ruby>星<rt>ほし</rt></ruby>が <ruby>光<rt>ひか</rt></ruby>ります。", w: ["<ruby>星<rt>ほし</rt></ruby>", "<ruby>光<rt>ひか</rt></ruby>る", "キラキラ"], exp: "「なにが？」にあたる「<strong><ruby>星<rt>ほし</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>光<rt>ひか</rt></ruby>ります</strong>」がじゅつごだよ！" },
+            { s: "<ruby>弟<rt>おとうと</rt></ruby>が", p: "<ruby>笑<rt>わら</rt></ruby>います。", sent: "<ruby>弟<rt>おとうと</rt></ruby>が <ruby>笑<rt>わら</rt></ruby>います。", w: ["<ruby>弟<rt>おとうと</rt></ruby>", "<ruby>笑<rt>わら</rt></ruby>う", "にこにこ"], exp: "「だれが？」にあたる「<strong><ruby>弟<rt>おとうと</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>笑<rt>わら</rt></ruby>います</strong>」がじゅつごだよ！" },
+            { s: "<ruby>魚<rt>さかな</rt></ruby>が", p: "およぎます。", sent: "<ruby>魚<rt>さかな</rt></ruby>が およぎます。", w: ["<ruby>魚<rt>さかな</rt></ruby>", "およぐ", "すいすい"], exp: "「なにが？」にあたる「<strong><ruby>魚<rt>さかな</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong>およぎます</strong>」がじゅつごだよ！" },
+            { s: "<ruby>風<rt>かぜ</rt></ruby>が", p: "ふきます。", sent: "<ruby>風<rt>かぜ</rt></ruby>が ふきます。", w: ["<ruby>風<rt>かぜ</rt></ruby>", "ふく", "びゅうびゅう"], exp: "「なにが？」にあたる「<strong><ruby>風<rt>かぜ</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong>ふきます</strong>」がじゅつごだよ！" },
+            { s: "<ruby>月<rt>つき</rt></ruby>が", p: "<ruby>出<rt>で</rt></ruby>ました。", sent: "<ruby>月<rt>つき</rt></ruby>が <ruby>出<rt>で</rt></ruby>ました。", w: ["<ruby>月<rt>つき</rt></ruby>", "<ruby>出<rt>で</rt></ruby>る", "まるい"], exp: "「なにが？」にあたる「<strong><ruby>月<rt>つき</rt></ruby>が</strong>」がしゅご、「どうした？」にあたる「<strong><ruby>出<rt>で</rt></ruby>ました</strong>」がじゅつごだよ！" },
+
+            { s: "<ruby>雪<rt>ゆき</rt></ruby>は", p: "<ruby>白<rt>しろ</rt></ruby>いです。", sent: "<ruby>雪<rt>ゆき</rt></ruby>は <ruby>白<rt>しろ</rt></ruby>いです。", w: ["<ruby>雪<rt>ゆき</rt></ruby>", "<ruby>白<rt>しろ</rt></ruby>い", "つめたい"], exp: "「なにが？」にあたる「<strong><ruby>雪<rt>ゆき</rt></ruby>は</strong>」がしゅご、「どんなだ？」にあたる「<strong><ruby>白<rt>しろ</rt></ruby>いです</strong>」がじゅつごだよ！" },
+            { s: "<ruby>山<rt>やま</rt></ruby>は", p: "<ruby>高<rt>たか</rt></ruby>いです。", sent: "<ruby>山<rt>やま</rt></ruby>は <ruby>高<rt>たか</rt></ruby>いです。", w: ["<ruby>山<rt>やま</rt></ruby>", "<ruby>高<rt>たか</rt></ruby>い", "<ruby>大<rt>おお</rt></ruby>きい"], exp: "「なにが？」にあたる「<strong><ruby>山<rt>やま</rt></ruby>は</strong>」がしゅご、「どんなだ？」にあたる「<strong><ruby>高<rt>たか</rt></ruby>いです</strong>」がじゅつごだよ！" },
+            { s: "<ruby>小鳥<rt>ことり</rt></ruby>が", p: "<ruby>鳴<rt>な</rt></ruby>きます。", sent: "<ruby>小鳥<rt>ことり</rt></ruby>が <ruby>鳴<rt>な</rt></ruby>きます。", w: ["<ruby>小鳥<rt>ことり</rt></ruby>", "<ruby>鳴<rt>な</rt></ruby>く", "ちゅんちゅん"], exp: "「なにが？」にあたる「<strong><ruby>小鳥<rt>ことり</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>鳴<rt>な</rt></ruby>きます</strong>」がじゅつごだよ！" },
+            { s: "<ruby>電車<rt>でんしゃ</rt></ruby>が", p: "<ruby>来<rt>き</rt></ruby>ました。", sent: "<ruby>電車<rt>でんしゃ</rt></ruby>が <ruby>来<rt>き</rt></ruby>ました。", w: ["<ruby>電車<rt>でんしゃ</rt></ruby>", "<ruby>来<rt>く</rt></ruby>る", "はやい"], exp: "「なにが？」にあたる「<strong><ruby>電車<rt>でんしゃ</rt></ruby>が</strong>」がしゅご、「どうした？」にあたる「<strong><ruby>来<rt>き</rt></ruby>ました</strong>」がじゅつごだよ！" },
+            { s: "わたしは", p: "<ruby>二年生<rt>にねんせい</rt></ruby>です。", sent: "わたしは <ruby>二年生<rt>にねんせい</rt></ruby>です。", w: ["わたし", "<ruby>二年生<rt>にねんせい</rt></ruby>", "げんき"], exp: "「だれは？」にあたる「<strong>わたしは</strong>」がしゅご、「なんだ？」にあたる「<strong><ruby>二年生<rt>にねんせい</rt></ruby>です</strong>」がじゅつごだよ！" },
+            { s: "<ruby>海<rt>うみ</rt></ruby>は", p: "<ruby>広<rt>ひろ</rt></ruby>いです。", sent: "<ruby>海<rt>うみ</rt></ruby>は <ruby>広<rt>ひろ</rt></ruby>いです。", w: ["<ruby>海<rt>うみ</rt></ruby>", "<ruby>広<rt>ひろ</rt></ruby>い", "<ruby>青<rt>あお</rt></ruby>い"], exp: "「なにが？」にあたる「<strong><ruby>海<rt>うみ</rt></ruby>は</strong>」がしゅご、「どんなだ？」にあたる「<strong><ruby>広<rt>ひろ</rt></ruby>いです</strong>」がじゅつごだよ！" },
+            { s: "<ruby>兄<rt>あに</rt></ruby>が", p: "<ruby>読<rt>よ</rt></ruby>みます。", sent: "<ruby>兄<rt>あに</rt></ruby>が <ruby>本<rt>ほん</rt></ruby>を <ruby>読<rt>よ</rt></ruby>みます。", w: ["<ruby>本<rt>ほん</rt></ruby>を", "<ruby>読<rt>よ</rt></ruby>む", "<ruby>兄<rt>あに</rt></ruby>"], exp: "「だれが？」にあたる「<strong><ruby>兄<rt>あに</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>読<rt>よ</rt></ruby>みます</strong>」がじゅつごだよ！" },
+            { s: "<ruby>妹<rt>いもうと</rt></ruby>が", p: "<ruby>書<rt>か</rt></ruby>きます。", sent: "<ruby>妹<rt>いもうと</rt></ruby>が <ruby>絵<rt>え</rt></ruby>を <ruby>書<rt>か</rt></ruby>きます。", w: ["<ruby>絵<rt>え</rt></ruby>を", "<ruby>書<rt>か</rt></ruby>く", "<ruby>妹<rt>いもうと</rt></ruby>"], exp: "「だれが？」にあたる「<strong><ruby>妹<rt>いもうと</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>書<rt>か</rt></ruby>きます</strong>」がじゅつごだよ！" },
+            { s: "<ruby>先生<rt>せんせい</rt></ruby>が", p: "<ruby>話<rt>はな</rt></ruby>します。", sent: "<ruby>先生<rt>せんせい</rt></ruby>が <ruby>話<rt>はな</rt></ruby>します。", w: ["<ruby>先生<rt>せんせい</rt></ruby>", "<ruby>話<rt>はな</rt></ruby>す", "やさしく"], exp: "「だれが？」にあたる「<strong><ruby>先生<rt>せんせい</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>話<rt>はな</rt></ruby>します</strong>」がじゅつごだよ！" },
+            { s: "<ruby>雲<rt>くも</rt></ruby>が", p: "うかびます。", sent: "<ruby>雲<rt>くも</rt></ruby>が うかびます。", w: ["<ruby>雲<rt>くも</rt></ruby>", "うかぶ", "<ruby>白<rt>しろ</rt></ruby>い"], exp: "「なにが？」にあたる「<strong><ruby>雲<rt>くも</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong>うかびます</strong>」がじゅつごだよ！" },
+
+            { s: "うさぎが", p: "はねます。", sent: "うさぎが はねます。", w: ["うさぎ", "はねる", "ぴょんぴょん"], exp: "「なにが？」は「<strong>うさぎが</strong>」、「どうする？」は「<strong>はねます</strong>」だよ！" },
+            { s: "<ruby>太陽<rt>たいよう</rt></ruby>が", p: "<ruby>出<rt>で</rt></ruby>ます。", sent: "<ruby>太陽<rt>たいよう</rt></ruby>が <ruby>出<rt>で</rt></ruby>ます。", w: ["<ruby>太陽<rt>たいよう</rt></ruby>", "<ruby>出<rt>で</rt></ruby>る", "あたたかい"], exp: "「なにが？」は「<strong><ruby>太陽<rt>たいよう</rt></ruby>が</strong>」、「どうする？」は「<strong><ruby>出<rt>で</rt></ruby>ます</strong>」だよ！" },
+            { s: "かえるが", p: "とびます。", sent: "かえるが とびます。", w: ["かえる", "とぶ", "みどり"], exp: "「なにが？」は「<strong>かえるが</strong>」、「どうする？」は「<strong>とびます</strong>」だよ！" },
+            { s: "<ruby>水<rt>みず</rt></ruby>は", p: "つめたいです。", sent: "<ruby>水<rt>みず</rt></ruby>は つめたいです。", w: ["<ruby>水<rt>みず</rt></ruby>", "つめたい", "きれい"], exp: "「なにが？」は「<strong><ruby>水<rt>みず</rt></ruby>は</strong>」、「どんなだ？」は「<strong>つめたいです</strong>」だよ！" },
+            { s: "<ruby>火<rt>ひ</rt></ruby>は", p: "あついです。", sent: "<ruby>火<rt>ひ</rt></ruby>は あついです。", w: ["<ruby>火<rt>ひ</rt></ruby>", "あつい", "<ruby>赤<rt>あか</rt></ruby>い"], exp: "「なにが？」は「<strong><ruby>火<rt>ひ</rt></ruby>は</strong>」、「どんなだ？」は「<strong>あついです</strong>」だよ！" },
+            { s: "ぞうは", p: "<ruby>大<rt>おお</rt></ruby>きいです。", sent: "ぞうは <ruby>大<rt>おお</rt></ruby>きいです。", w: ["ぞう", "<ruby>大<rt>おお</rt></ruby>きい", "ながい"], exp: "「なにが？」は「<strong>ぞうは</strong>」、「どんなだ？」は「<strong><ruby>大<rt>おお</rt></ruby>きいです</strong>」だよ！" },
+            { s: "ありは", p: "<ruby>小<rt>ちい</rt></ruby>さいです。", sent: "ありは <ruby>小<rt>ちい</rt></ruby>さいです。", w: ["あり", "<ruby>小<rt>ちい</rt></ruby>さい", "<ruby>黒<rt>くろ</rt></ruby>い"], exp: "「なにが？」は「<strong>ありは</strong>」、「どんなだ？」は「<strong><ruby>小<rt>ちい</rt></ruby>さいです</strong>」だよ！" },
+            { s: "<ruby>母<rt>はは</rt></ruby>が", p: "<ruby>歌<rt>うた</rt></ruby>います。", sent: "<ruby>母<rt>はは</rt></ruby>が <ruby>歌<rt>うた</rt></ruby>います。", w: ["<ruby>母<rt>はは</rt></ruby>", "<ruby>歌<rt>うた</rt></ruby>う", "やさしく"], exp: "「だれが？」は「<strong><ruby>母<rt>はは</rt></ruby>が</strong>」、「どうする？」は「<strong><ruby>歌<rt>うた</rt></ruby>います</strong>」だよ！" },
+            { s: "<ruby>父<rt>ちち</rt></ruby>が", p: "<ruby>帰<rt>かえ</rt></ruby>ります。", sent: "<ruby>父<rt>ちち</rt></ruby>が <ruby>帰<rt>かえ</rt></ruby>ります。", w: ["<ruby>父<rt>ちち</rt></ruby>", "<ruby>帰<rt>かえ</rt></ruby>る", "<ruby>夜<rt>よる</rt></ruby>に"], exp: "「だれが？」は「<strong><ruby>父<rt>ちち</rt></ruby>が</strong>」、「どうする？」は「<strong><ruby>帰<rt>かえ</rt></ruby>ります</strong>」だよ！" },
+            { s: "チャイムが", p: "なります。", sent: "チャイムが なります。", w: ["チャイム", "なる", "キンコン"], exp: "「なにが？」は「<strong>チャイムが</strong>」、「どうする？」は「<strong>なります</strong>」だよ！" },
+
+            { s: "<ruby>船<rt>ふね</rt></ruby>が", p: "すすみます。", sent: "<ruby>船<rt>ふね</rt></ruby>が すすみます。", w: ["<ruby>船<rt>ふね</rt></ruby>", "すすむ", "<ruby>海<rt>うみ</rt></ruby>を"], exp: "「なにが？」は「<strong><ruby>船<rt>ふね</rt></ruby>が</strong>」、「どうする？」は「<strong>すすみます</strong>」だよ！" },
+            { s: "<ruby>車<rt>くるま</rt></ruby>が", p: "とまります。", sent: "<ruby>車<rt>くるま</rt></ruby>が とまります。", w: ["<ruby>車<rt>くるま</rt></ruby>", "とまる", "<ruby>赤<rt>あか</rt></ruby>で"], exp: "「なにが？」は「<strong><ruby>車<rt>くるま</rt></ruby>が</strong>」、「どうする？」は「<strong>とまります</strong>」だよ！" },
+            { s: "<ruby>門<rt>もん</rt></ruby>が", p: "ひらきます。", sent: "<ruby>門<rt>もん</rt></ruby>が ひらきます。", w: ["<ruby>門<rt>もん</rt></ruby>", "ひらく", "<ruby>朝<rt>あさ</rt></ruby>に"], exp: "「なにが？」は「<strong><ruby>門<rt>もん</rt></ruby>が</strong>」、「どうする？」は「<strong>ひらきます</strong>」だよ！" },
+            { s: "<ruby>友<rt>とも</rt></ruby>だちが", p: "よびます。", sent: "<ruby>友<rt>とも</rt></ruby>だちが よびます。", w: ["<ruby>友<rt>とも</rt></ruby>だち", "よぶ", "げんきに"], exp: "「だれが？」は「<strong><ruby>友<rt>とも</rt></ruby>だちが</strong>」、「どうする？」は「<strong>よびます</strong>」だよ！" },
+            { s: "こおりは", p: "かたいです。", sent: "こおりは かたいです。", w: ["こおり", "かたい", "つめたい"], exp: "「なにが？」は「<strong>こおりは</strong>」、「どんなだ？」は「<strong>かたいです</strong>」だよ！" },
+            { s: "わたは", p: "かるいです。", sent: "わたは かるいです。", w: ["わた", "かるい", "しろい"], exp: "「なにが？」は「<strong>わたは</strong>」、「どんなだ？」は「<strong>かるいです</strong>」だよ！" },
+            { s: "おかしは", p: "あまいです。", sent: "おかしは あまいです。", w: ["おかし", "あまい", "おいしい"], exp: "「なにが？」は「<strong>おかしは</strong>」、「どんなだ？」は「<strong>あまいです</strong>」だよ！" },
+            { s: "レモンは", p: "すっぱいです。", sent: "レモンは すっぱいです。", w: ["レモン", "すっぱい", "<ruby>黄色<rt>きいろ</rt></ruby>い"], exp: "「なにが？」は「<strong>レモンは</strong>」、「どんなだ？」は「<strong>すっぱいです</strong>」だよ！" },
+            { s: "<ruby>木<rt>き</rt></ruby>が", p: "ゆれます。", sent: "<ruby>木<rt>き</rt></ruby>が ゆれます。", w: ["<ruby>木<rt>き</rt></ruby>", "ゆれる", "<ruby>風<rt>かぜ</rt></ruby>で"], exp: "「なにが？」は「<strong><ruby>木<rt>き</rt></ruby>が</strong>」、「どうする？」は「<strong>ゆれます</strong>」だよ！" },
+            { s: "せみが", p: "なきます。", sent: "せみが なきます。", w: ["せみ", "なく", "ミーン"], exp: "「なにが？」は「<strong>せみが</strong>」、「どうする？」は「<strong>なきます</strong>」だよ！" },
+
+            // === 5〜8階：レベル2（ようす・修飾語がついた文 40問） ===
+            { s: "<ruby>犬<rt>いぬ</rt></ruby>が", p: "<ruby>走<rt>はし</rt></ruby>ります。", sent: "<ruby>犬<rt>いぬ</rt></ruby>が <ruby>元気<rt>げんき</rt></ruby>に <ruby>走<rt>はし</rt></ruby>ります。", w: ["<ruby>元気<rt>げんき</rt></ruby>に", "<ruby>犬<rt>いぬ</rt></ruby>が <ruby>元気<rt>げんき</rt></ruby>に", "<ruby>走<rt>はし</rt></ruby>る"], exp: "「<ruby>元気<rt>げんき</rt></ruby>に」は ようすを あらわす ことば。しゅごは「<strong><ruby>犬<rt>いぬ</rt></ruby>が</strong>」、じゅつごは「<strong><ruby>走<rt>はし</rt></ruby>ります</strong>」だよ！" },
+            { s: "<ruby>雲<rt>くも</rt></ruby>が", p: "うかんでいます。", sent: "<ruby>白<rt>しろ</rt></ruby>い <ruby>雲<rt>くも</rt></ruby>が ゆっくり うかんでいます。", w: ["<ruby>白<rt>しろ</rt></ruby>い", "ゆっくり", "<ruby>白<rt>しろ</rt></ruby>い <ruby>雲<rt>くも</rt></ruby>が"], exp: "「<ruby>白<rt>しろ</rt></ruby>い」は <ruby>雲<rt>くも</rt></ruby>の せつめい。しゅごは「<strong><ruby>雲<rt>くも</rt></ruby>が</strong>」、じゅつごは「<strong>うかんでいます</strong>」だよ！" },
+            { s: "<ruby>花<rt>はな</rt></ruby>が", p: "さきました。", sent: "<ruby>赤<rt>あか</rt></ruby>い <ruby>花<rt>はな</rt></ruby>が きれいに さきました。", w: ["<ruby>赤<rt>あか</rt></ruby>い", "きれいに", "<ruby>赤<rt>あか</rt></ruby>い <ruby>花<rt>はな</rt></ruby>が"], exp: "「なにが さいた？」と かんがえると「<strong><ruby>花<rt>はな</rt></ruby>が</strong>」がしゅご、「<strong>さきました</strong>」がじゅつごだよ！" },
+            { s: "<ruby>弟<rt>おとうと</rt></ruby>が", p: "のみます。", sent: "<ruby>弟<rt>おとうと</rt></ruby>が つめたい <ruby>牛乳<rt>ぎゅうにゅう</rt></ruby>を のみます。", w: ["つめたい", "<ruby>牛乳<rt>ぎゅうにゅう</rt></ruby>を", "つめたい <ruby>牛乳<rt>ぎゅうにゅう</rt></ruby>を"], exp: "「だれが？」は「<strong><ruby>弟<rt>おとうと</rt></ruby>が</strong>」、「どうする？」は「<strong>のみます</strong>」だよ！" },
+            { s: "<ruby>小鳥<rt>ことり</rt></ruby>が", p: "<ruby>歌<rt>うた</rt></ruby>います。", sent: "<ruby>小<rt>ちい</rt></ruby>さな <ruby>小鳥<rt>ことり</rt></ruby>が <ruby>楽<rt>たの</rt></ruby>しく <ruby>歌<rt>うた</rt></ruby>います。", w: ["<ruby>小<rt>ちい</rt></ruby>さな", "<ruby>楽<rt>たの</rt></ruby>しく", "<ruby>小<rt>ちい</rt></ruby>さな <ruby>小鳥<rt>ことり</rt></ruby>が"], exp: "しゅごは「<strong><ruby>小鳥<rt>ことり</rt></ruby>が</strong>」、じゅつごは「<strong><ruby>歌<rt>うた</rt></ruby>います</strong>」だよ！" },
+            { s: "<ruby>電車<rt>でんしゃ</rt></ruby>が", p: "<ruby>走<rt>はし</rt></ruby>っています。", sent: "<ruby>長<rt>なが</rt></ruby>い <ruby>電車<rt>でんしゃ</rt></ruby>が はやく <ruby>走<rt>はし</rt></ruby>っています。", w: ["<ruby>長<rt>なが</rt></ruby>い", "はやく", "<ruby>長<rt>なが</rt></ruby>い <ruby>電車<rt>でんしゃ</rt></ruby>が"], exp: "しゅごは「<strong><ruby>電車<rt>でんしゃ</rt></ruby>が</strong>」、じゅつごは「<strong><ruby>走<rt>はし</rt></ruby>っています</strong>」だよ！" },
+            { s: "<ruby>空<rt>そら</rt></ruby>は", p: "<ruby>青<rt>あお</rt></ruby>いです。", sent: "<ruby>今日<rt>きょう</rt></ruby>の <ruby>空<rt>そら</rt></ruby>は とても <ruby>青<rt>あお</rt></ruby>いです。", w: ["<ruby>今日<rt>きょう</rt></ruby>の", "とても", "<ruby>今日<rt>きょう</rt></ruby>の <ruby>空<rt>そら</rt></ruby>は"], exp: "「<ruby>今日<rt>きょう</rt></ruby>の」や「とても」は くわしくする ことば。しゅごは「<strong><ruby>空<rt>そら</rt></ruby>は</strong>」、じゅつごは「<strong><ruby>青<rt>あお</rt></ruby>いです</strong>」だよ！" },
+            { s: "りんごは", p: "<ruby>赤<rt>あか</rt></ruby>いです。", sent: "この りんごは とても <ruby>赤<rt>あか</rt></ruby>いです。", w: ["この", "とても", "この りんごは"], exp: "しゅごは「<strong>りんごは</strong>」、じゅつごは「<strong><ruby>赤<rt>あか</rt></ruby>いです</strong>」だよ！" },
+            { s: "<ruby>風<rt>かぜ</rt></ruby>が", p: "ふきます。", sent: "<ruby>秋<rt>あき</rt></ruby>の つめたい <ruby>風<rt>かぜ</rt></ruby>が ふきます。", w: ["<ruby>秋<rt>あき</rt></ruby>の", "つめたい", "<ruby>秋<rt>あき</rt></ruby>の <ruby>風<rt>かぜ</rt></ruby>が"], exp: "しゅごは「<strong><ruby>風<rt>かぜ</rt></ruby>が</strong>」、じゅつごは「<strong>ふきます</strong>」だよ！" },
+            { s: "<ruby>木<rt>き</rt></ruby>が", p: "<ruby>立<rt>た</rt></ruby>っています。", sent: "<ruby>大<rt>おお</rt></ruby>きな <ruby>木<rt>き</rt></ruby>が まっすぐ <ruby>立<rt>た</rt></ruby>っています。", w: ["<ruby>大<rt>おお</rt></ruby>きな", "まっすぐ", "<ruby>大<rt>おお</rt></ruby>きな <ruby>木<rt>き</rt></ruby>が"], exp: "しゅごは「<strong><ruby>木<rt>き</rt></ruby>が</strong>」、じゅつごは「<strong><ruby>立<rt>た</rt></ruby>っています</strong>」だよ！" },
+
+            { s: "わたしは", p: "<ruby>歩<rt>ある</rt></ruby>きます。", sent: "わたしは <ruby>元気<rt>げんき</rt></ruby>よく <ruby>学校<rt>がっこう</rt></ruby>へ <ruby>歩<rt>ある</rt></ruby>きます。", w: ["<ruby>元気<rt>げんき</rt></ruby>よく", "<ruby>学校<rt>がっこう</rt></ruby>へ", "<ruby>元気<rt>げんき</rt></ruby>よく <ruby>学校<rt>がっこう</rt></ruby>へ"], exp: "「だれは？」は「<strong>わたしは</strong>」、「どうする？」は「<strong><ruby>歩<rt>ある</rt></ruby>きます</strong>」だよ！" },
+            { s: "ねこが", p: "ねむっています。", sent: "かわいい ねこが まるくなって ねむっています。", w: ["かわいい", "まるくなって", "かわいい ねこが"], exp: "しゅごは「<strong>ねこが</strong>」、じゅつごは「<strong>ねむっています</strong>」だよ！" },
+            { s: "<ruby>星<rt>ほし</rt></ruby>が", p: "<ruby>光<rt>ひか</rt></ruby>っています。", sent: "<ruby>明<rt>あか</rt></ruby>るい <ruby>星<rt>ほし</rt></ruby>が たくさん <ruby>光<rt>ひか</rt></ruby>っています。", w: ["<ruby>明<rt>あか</rt></ruby>るい", "たくさん", "<ruby>明<rt>あか</rt></ruby>るい <ruby>星<rt>ほし</rt></ruby>が"], exp: "しゅごは「<strong><ruby>星<rt>ほし</rt></ruby>が</strong>」、じゅつごは「<strong><ruby>光<rt>ひか</rt></ruby>っています</strong>」だよ！" },
+            { s: "<ruby>雨<rt>あめ</rt></ruby>が", p: "ふっています。", sent: "つよい <ruby>雨<rt>あめ</rt></ruby>が ざあざあ ふっています。", w: ["つよい", "ざあざあ", "つよい <ruby>雨<rt>あめ</rt></ruby>が"], exp: "しゅごは「<strong><ruby>雨<rt>あめ</rt></ruby>が</strong>」、じゅつごは「<strong>ふっています</strong>」だよ！" },
+            { s: "<ruby>金魚<rt>きんぎょ</rt></ruby>が", p: "およいでいます。", sent: "<ruby>赤<rt>あか</rt></ruby>い <ruby>金魚<rt>きんぎょ</rt></ruby>が すいすい およいでいます。", w: ["<ruby>赤<rt>あか</rt></ruby>い", "すいすい", "<ruby>赤<rt>あか</rt></ruby>い <ruby>金魚<rt>きんぎょ</rt></ruby>が"], exp: "しゅごは「<strong><ruby>金魚<rt>きんぎょ</rt></ruby>が</strong>」、じゅつごは「<strong>およいでいます</strong>」だよ！" },
+            { s: "<ruby>先生<rt>せんせい</rt></ruby>が", p: "<ruby>読<rt>よ</rt></ruby>みます。", sent: "<ruby>先生<rt>せんせい</rt></ruby>が <ruby>大<rt>おお</rt></ruby>きな <ruby>声<rt>こえ</rt></ruby>で <ruby>本<rt>ほん</rt></ruby>を <ruby>読<rt>よ</rt></ruby>みます。", w: ["<ruby>大<rt>おお</rt></ruby>きな <ruby>声<rt>こえ</rt></ruby>で", "<ruby>本<rt>ほん</rt></ruby>を", "<ruby>大<rt>おお</rt></ruby>きな"], exp: "「だれが？」は「<strong><ruby>先生<rt>せんせい</rt></ruby>が</strong>」、「どうする？」は「<strong><ruby>読<rt>よ</rt></ruby>みます</strong>」だよ！" },
+            { s: "<ruby>妹<rt>いもうと</rt></ruby>は", p: "<ruby>一年生<rt>いちねんせい</rt></ruby>です。", sent: "わたしの <ruby>妹<rt>いもうと</rt></ruby>は <ruby>元気<rt>げんき</rt></ruby>な <ruby>一年生<rt>いちねんせい</rt></ruby>です。", w: ["わたしの", "<ruby>元気<rt>げんき</rt></ruby>な", "わたしの <ruby>妹<rt>いもうと</rt></ruby>は"], exp: "しゅごは「<strong><ruby>妹<rt>いもうと</rt></ruby>は</strong>」、じゅつごは「<strong><ruby>一年生<rt>いちねんせい</rt></ruby>です</strong>」だよ！" },
+            { s: "<ruby>山<rt>やま</rt></ruby>が", p: "<ruby>見<rt>み</rt></ruby>えます。", sent: "<ruby>遠<rt>とお</rt></ruby>くの <ruby>高<rt>たか</rt></ruby>い <ruby>山<rt>やま</rt></ruby>が よく <ruby>見<rt>み</rt></ruby>えます。", w: ["<ruby>遠<rt>とお</rt></ruby>くの", "<ruby>高<rt>たか</rt></ruby>い", "よく"], exp: "しゅごは「<strong><ruby>山<rt>やま</rt></ruby>が</strong>」、じゅつごは「<strong><ruby>見<rt>み</rt></ruby>えます</strong>」だよ！" },
+            { s: "<ruby>雪<rt>ゆき</rt></ruby>が", p: "ふりました。", sent: "<ruby>白<rt>しろ</rt></ruby>い <ruby>雪<rt>ゆき</rt></ruby>が たくさん ふりました。", w: ["<ruby>白<rt>しろ</rt></ruby>い", "たくさん", "<ruby>白<rt>しろ</rt></ruby>い <ruby>雪<rt>ゆき</rt></ruby>が"], exp: "しゅごは「<strong><ruby>雪<rt>ゆき</rt></ruby>が</strong>」、じゅつごは「<strong>ふりました</strong>」だよ！" },
+            { s: "わたしは", p: "すきです。", sent: "わたしは <ruby>英語<rt>えいご</rt></ruby>を べんきょうするのが すきです。", w: ["<ruby>英語<rt>えいご</rt></ruby>を", "べんきょうするのが", "わたしは <ruby>英語<rt>えいご</rt></ruby>を"], exp: "「だれが？」は「<strong>わたしは</strong>」、「どうだ？」は「<strong>すきです</strong>」だよ！" },
+
+            { s: "うさぎが", p: "たべています。", sent: "<ruby>白<rt>しろ</rt></ruby>い うさぎが にんじんを ぽりぽり たべています。", w: ["<ruby>白<rt>しろ</rt></ruby>い", "にんじんを", "ぽりぽり"], exp: "しゅごは「<strong>うさぎが</strong>」、じゅつごは「<strong>たべています</strong>」だよ！" },
+            { s: "<ruby>車<rt>くるま</rt></ruby>が", p: "<ruby>走<rt>はし</rt></ruby>ります。", sent: "<ruby>青<rt>あお</rt></ruby>い <ruby>車<rt>くるま</rt></ruby>が どうろを まっすぐ <ruby>走<rt>はし</rt></ruby>ります。", w: ["<ruby>青<rt>あお</rt></ruby>い", "どうろを", "まっすぐ"], exp: "しゅごは「<strong><ruby>車<rt>くるま</rt></ruby>が</strong>」、じゅつごは「<strong><ruby>走<rt>はし</rt></ruby>ります</strong>」だよ！" },
+            { s: "<ruby>母<rt>はは</rt></ruby>が", p: "きります。", sent: "<ruby>母<rt>はは</rt></ruby>が ほうちょうで やさいを こまかく きります。", w: ["ほうちょうで", "やさいを", "こまかく"], exp: "しゅごは「<strong><ruby>母<rt>はは</rt></ruby>が</strong>」、じゅつごは「<strong>きります</strong>」だよ！" },
+            { s: "<ruby>父<rt>ちち</rt></ruby>が", p: "あらいます。", sent: "<ruby>父<rt>ちち</rt></ruby>が にわで よごれた <ruby>車<rt>くるま</rt></ruby>を きれいに あらいます。", w: ["にわで", "よごれた", "<ruby>車<rt>くるま</rt></ruby>を"], exp: "しゅごは「<strong><ruby>父<rt>ちち</rt></ruby>が</strong>」、じゅつごは「<strong>あらいます</strong>」だよ！" },
+            { s: "<ruby>兄<rt>あに</rt></ruby>が", p: "なげます。", sent: "<ruby>兄<rt>あに</rt></ruby>が <ruby>校庭<rt>こうてい</rt></ruby>で <ruby>白<rt>しろ</rt></ruby>い ボールを <ruby>遠<rt>とお</rt></ruby>くへ なげます。", w: ["<ruby>校庭<rt>こうてい</rt></ruby>で", "ボールを", "<ruby>遠<rt>とお</rt></ruby>くへ"], exp: "しゅごは「<strong><ruby>兄<rt>あに</rt></ruby>が</strong>」、じゅつごは「<strong>なげます</strong>」だよ！" },
+            { s: "かえるが", p: "ないています。", sent: "<ruby>田<rt>た</rt></ruby>んぼの <ruby>中<rt>なか</rt></ruby>で みどりの かえるが げろげろ ないています。", w: ["<ruby>田<rt>た</rt></ruby>んぼの <ruby>中<rt>なか</rt></ruby>で", "みどりの", "げろげろ"], exp: "しゅごは「<strong>かえるが</strong>」、じゅつごは「<strong>ないています</strong>」だよ！" },
+            { s: "<ruby>友<rt>とも</rt></ruby>だちが", p: "きました。", sent: "わたしの <ruby>家<rt>いえ</rt></ruby>に なかよしの <ruby>友<rt>とも</rt></ruby>だちが あそびに きました。", w: ["わたしの <ruby>家<rt>いえ</rt></ruby>に", "なかよしの", "あそびに"], exp: "しゅごは「<strong><ruby>友<rt>とも</rt></ruby>だちが</strong>」、じゅつごは「<strong>きました</strong>」だよ！" },
+            { s: "<ruby>船<rt>ふね</rt></ruby>が", p: "うかんでいます。", sent: "<ruby>広<rt>ひろ</rt></ruby>い <ruby>海<rt>うみ</rt></ruby>の うえに <ruby>大<rt>おお</rt></ruby>きな <ruby>船<rt>ふね</rt></ruby>が うかんでいます。", w: ["<ruby>広<rt>ひろ</rt></ruby>い <ruby>海<rt>うみ</rt></ruby>の", "<ruby>大<rt>おお</rt></ruby>きな", "うえに"], exp: "しゅごは「<strong><ruby>船<rt>ふね</rt></ruby>が</strong>」、じゅつごは「<strong>うかんでいます</strong>」だよ！" },
+            { s: "<ruby>太陽<rt>たいよう</rt></ruby>が", p: "しずみます。", sent: "<ruby>夕方<rt>ゆうがた</rt></ruby>に なると <ruby>西<rt>にし</rt></ruby>の <ruby>空<rt>そら</rt></ruby>に <ruby>太陽<rt>たいよう</rt></ruby>が しずみます。", w: ["<ruby>夕方<rt>ゆうがた</rt></ruby>に なると", "<ruby>西<rt>にし</rt></ruby>の <ruby>空<rt>そら</rt></ruby>に", "<ruby>西<rt>にし</rt></ruby>の"], exp: "しゅごは「<strong><ruby>太陽<rt>たいよう</rt></ruby>が</strong>」、じゅつごは「<strong>しずみます</strong>」だよ！" },
+            { s: "リスが", p: "のぼります。", sent: "しっぽの ふさふさした リスが <ruby>木<rt>き</rt></ruby>の みきを のぼります。", w: ["ふさふさした", "<ruby>木<rt>き</rt></ruby>の みきを", "しっぽの"], exp: "しゅごは「<strong>リスが</strong>」、じゅつごは「<strong>のぼります</strong>」だよ！" },
+
+            { s: "ばらは", p: "きれいです。", sent: "にわに さいた <ruby>赤<rt>あか</rt></ruby>い ばらは とても きれいです。", w: ["にわに さいた", "<ruby>赤<rt>あか</rt></ruby>い", "とても"], exp: "しゅごは「<strong>ばらは</strong>」、じゅつごは「<strong>きれいです</strong>」だよ！" },
+            { s: "ぞうが", p: "あるいています。", sent: "<ruby>動物園<rt>どうぶつえん</rt></ruby>の <ruby>大<rt>おお</rt></ruby>きな ぞうが ゆっくり あるいています。", w: ["<ruby>動物園<rt>どうぶつえん</rt></ruby>の", "<ruby>大<rt>おお</rt></ruby>きな", "ゆっくり"], exp: "しゅごは「<strong>ぞうが</strong>」、じゅつごは「<strong>あるいています</strong>」だよ！" },
+            { s: "ペンギンが", p: "およぎます。", sent: "<ruby>水<rt>みず</rt></ruby>の <ruby>中<rt>なか</rt></ruby>を ペンギンが とぶように およぎます。", w: ["<ruby>水<rt>みず</rt></ruby>の <ruby>中<rt>なか</rt></ruby>を", "とぶように", "<ruby>水<rt>みず</rt></ruby>の"], exp: "しゅごは「<strong>ペンギンが</strong>」、じゅつごは「<strong>およぎます</strong>」だよ！" },
+            { s: "くつが", p: "ならんでいます。", sent: "<ruby>玄関<rt>げんかん</rt></ruby>に みんなの くつが きれいに ならんでいます。", w: ["<ruby>玄関<rt>げんかん</rt></ruby>に", "みんなの", "きれいに"], exp: "しゅごは「<strong>くつが</strong>」、じゅつごは「<strong>ならんでいます</strong>」だよ！" },
+            { s: "<ruby>紙<rt>かみ</rt></ruby>が", p: "とびました。", sent: "<ruby>窓<rt>まど</rt></ruby>から 入った <ruby>風<rt>かぜ</rt></ruby>で <ruby>白<rt>しろ</rt></ruby>い <ruby>紙<rt>かみ</rt></ruby>が とびました。", w: ["<ruby>風<rt>かぜ</rt></ruby>で", "<ruby>白<rt>しろ</rt></ruby>い", "<ruby>窓<rt>まど</rt></ruby>から"], exp: "しゅごは「<strong><ruby>紙<rt>かみ</rt></ruby>が</strong>」、じゅつごは「<strong>とびました</strong>」だよ！" },
+            { s: "ケーキは", p: "おいしいです。", sent: "いちごの のった ケーキは とても おいしいです。", w: ["いちごの のった", "とても", "いちごの"], exp: "しゅごは「<strong>ケーキは</strong>」、じゅつごは「<strong>おいしいです</strong>」だよ！" },
+            { s: "<ruby>虫<rt>むし</rt></ruby>が", p: "かくれました。", sent: "<ruby>草<rt>くさ</rt></ruby>の かげに <ruby>小<rt>ちい</rt></ruby>さな <ruby>虫<rt>むし</rt></ruby>が かくれました。", w: ["<ruby>草<rt>くさ</rt></ruby>の かげに", "<ruby>小<rt>ちい</rt></ruby>さな", "<ruby>草<rt>くさ</rt></ruby>の"], exp: "しゅごは「<strong><ruby>虫<rt>むし</rt></ruby>が</strong>」、じゅつごは「<strong>かくれました</strong>」だよ！" },
+            { s: "ひこうきが", p: "とんでいます。", sent: "<ruby>雲<rt>くも</rt></ruby>の うえを ひこうきが ぐんぐん とんでいます。", w: ["<ruby>雲<rt>くも</rt></ruby>の うえを", "ぐんぐん", "<ruby>雲<rt>くも</rt></ruby>の"], exp: "しゅごは「<strong>ひこうきが</strong>」、じゅつごは「<strong>とんでいます</strong>」だよ！" },
+            { s: "<ruby>時計<rt>とけい</rt></ruby>が", p: "うごいています。", sent: "<ruby>壁<rt>かべ</rt></ruby>に かかった <ruby>丸<rt>まる</rt></ruby>い <ruby>時計<rt>とけい</rt></ruby>が うごいています。", w: ["<ruby>壁<rt>かべ</rt></ruby>に かかった", "<ruby>丸<rt>まる</rt></ruby>い", "<ruby>壁<rt>かべ</rt></ruby>に"], exp: "しゅごは「<strong><ruby>時計<rt>とけい</rt></ruby>が</strong>」、じゅつごは「<strong>うごいています</strong>」だよ！" },
+            { s: "ぼくは", p: "ねむりました。", sent: "<ruby>布団<rt>ふとん</rt></ruby>に 入ると ぼくは すぐに ねむりました。", w: ["<ruby>布団<rt>ふとん</rt></ruby>に 入ると", "すぐに", "<ruby>布団<rt>ふとん</rt></ruby>に"], exp: "しゅごは「<strong>ぼくは</strong>」、じゅつごは「<strong>ねむりました</strong>」だよ！" },
+
+            // === 9〜12階：レベル3（「いつ」「どこで」が入って主語が文の途中にくる文 40問） ===
+            { s: "<ruby>小鳥<rt>ことり</rt></ruby>が", p: "<ruby>歌<rt>うた</rt></ruby>います。", sent: "<ruby>朝<rt>あさ</rt></ruby>から <ruby>公園<rt>こうえん</rt></ruby>の <ruby>木<rt>き</rt></ruby>で <ruby>小鳥<rt>ことり</rt></ruby>が <ruby>楽<rt>たの</rt></ruby>しく <ruby>歌<rt>うた</rt></ruby>います。", w: ["<ruby>朝<rt>あさ</rt></ruby>から", "<ruby>公園<rt>こうえん</rt></ruby>の <ruby>木<rt>き</rt></ruby>で", "<ruby>楽<rt>たの</rt></ruby>しく"], exp: "ぶんの とちゅうに しゅごが あるよ！「なにが 歌う？」とかんがえると「<strong><ruby>小鳥<rt>ことり</rt></ruby>が</strong>」がしゅご、「<strong><ruby>歌<rt>うた</rt></ruby>います</strong>」がじゅつごだよ！" },
+            { s: "<ruby>魚<rt>さかな</rt></ruby>が", p: "およいでいます。", sent: "<ruby>夏<rt>なつ</rt></ruby>の つめたい <ruby>川<rt>かわ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>を <ruby>魚<rt>さかな</rt></ruby>が げんきに およいでいます。", w: ["<ruby>夏<rt>なつ</rt></ruby>の", "<ruby>川<rt>かわ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>を", "げんきに"], exp: "「なにが およいでいる？」とかんがえると「<strong><ruby>魚<rt>さかな</rt></ruby>が</strong>」がしゅご、「<strong>およいでいます</strong>」がじゅつごだよ！" },
+            { s: "<ruby>母<rt>はは</rt></ruby>が", p: "<ruby>作<rt>つく</rt></ruby>りました。", sent: "<ruby>昨日<rt>きのう</rt></ruby>の <ruby>夜<rt>よる</rt></ruby> <ruby>母<rt>はは</rt></ruby>が おいしい カレーを <ruby>作<rt>つく</rt></ruby>りました。", w: ["<ruby>昨日<rt>きのう</rt></ruby>の <ruby>夜<rt>よる</rt></ruby>", "おいしい カレーを", "<ruby>昨日<rt>きのう</rt></ruby>の"], exp: "「だれが 作った？」とかんがえると「<strong><ruby>母<rt>はは</rt></ruby>が</strong>」がしゅご、「<strong><ruby>作<rt>つく</rt></ruby>りました</strong>」がじゅつごだよ！" },
+            { s: "<ruby>先生<rt>せんせい</rt></ruby>が", p: "<ruby>話<rt>はな</rt></ruby>します。", sent: "<ruby>朝<rt>あさ</rt></ruby>の <ruby>会<rt>かい</rt></ruby>で <ruby>教室<rt>きょうしつ</rt></ruby>の まえに <ruby>立<rt>た</rt></ruby>って <ruby>先生<rt>せんせい</rt></ruby>が <ruby>話<rt>はな</rt></ruby>します。", w: ["<ruby>朝<rt>あさ</rt></ruby>の <ruby>会<rt>かい</rt></ruby>で", "<ruby>教室<rt>きょうしつ</rt></ruby>の まえに", "<ruby>立<rt>た</rt></ruby>って"], exp: "「だれが 話す？」とかんがえると「<strong><ruby>先生<rt>せんせい</rt></ruby>が</strong>」がしゅご、「<strong><ruby>話<rt>はな</rt></ruby>します</strong>」がじゅつごだよ！" },
+            { s: "わたしは", p: "あそびます。", sent: "<ruby>学校<rt>がっこう</rt></ruby>が おわってから わたしは <ruby>公園<rt>こうえん</rt></ruby>で <ruby>友<rt>とも</rt></ruby>だちと あそびます。", w: ["<ruby>学校<rt>がっこう</rt></ruby>が", "<ruby>公園<rt>こうえん</rt></ruby>で", "<ruby>友<rt>とも</rt></ruby>だちと"], exp: "「<ruby>学校<rt>がっこう</rt></ruby>が」に ひっかからないでね！あそぶのは「<strong>わたしは</strong>」だから、しゅごは「<strong>わたしは</strong>」、じゅつごは「<strong>あそびます</strong>」だよ！" },
+            { s: "<ruby>星<rt>ほし</rt></ruby>が", p: "<ruby>光<rt>ひか</rt></ruby>っています。", sent: "<ruby>冬<rt>ふゆ</rt></ruby>の <ruby>晴<rt>は</rt></ruby>れた <ruby>夜<rt>よる</rt></ruby>の <ruby>空<rt>そら</rt></ruby>に <ruby>星<rt>ほし</rt></ruby>が たくさん <ruby>光<rt>ひか</rt></ruby>っています。", w: ["<ruby>冬<rt>ふゆ</rt></ruby>の", "<ruby>夜<rt>よる</rt></ruby>の <ruby>空<rt>そら</rt></ruby>に", "たくさん"], exp: "「なにが 光っている？」とかんがえると「<strong><ruby>星<rt>ほし</rt></ruby>が</strong>」がしゅご、「<strong><ruby>光<rt>ひか</rt></ruby>っています</strong>」がじゅつごだよ！" },
+            { s: "<ruby>兄<rt>あに</rt></ruby>は", p: "<ruby>読<rt>よ</rt></ruby>みます。", sent: "<ruby>毎週<rt>まいしゅう</rt></ruby> <ruby>土曜日<rt>どようび</rt></ruby>に <ruby>兄<rt>あに</rt></ruby>は <ruby>図書室<rt>としょしつ</rt></ruby>で <ruby>本<rt>ほん</rt></ruby>を <ruby>読<rt>よ</rt></ruby>みます。", w: ["<ruby>毎週<rt>まいしゅう</rt></ruby> <ruby>土曜日<rt>どようび</rt></ruby>に", "<ruby>図書室<rt>としょしつ</rt></ruby>で", "<ruby>本<rt>ほん</rt></ruby>を"], exp: "「だれは 読む？」とかんがえると「<strong><ruby>兄<rt>あに</rt></ruby>は</strong>」がしゅご、「<strong><ruby>読<rt>よ</rt></ruby>みます</strong>」がじゅつごだよ！" },
+            { s: "ねこが", p: "ねています。", sent: "<ruby>春<rt>はる</rt></ruby>の ぽかぽかした ひなたで ねこが 気持ちよさそうに ねています。", w: ["<ruby>春<rt>はる</rt></ruby>の", "ひなたで", "気持ちよさそうに"], exp: "「なにが ねている？」とかんがえると「<strong>ねこが</strong>」がしゅご、「<strong>ねています</strong>」がじゅつごだよ！" },
+            { s: "<ruby>電車<rt>でんしゃ</rt></ruby>が", p: "<ruby>通<rt>とお</rt></ruby>ります。", sent: "<ruby>家<rt>いえ</rt></ruby>の ちかくの <ruby>橋<rt>はし</rt></ruby>の うえを <ruby>赤<rt>あか</rt></ruby>い <ruby>電車<rt>でんしゃ</rt></ruby>が <ruby>通<rt>とお</rt></ruby>ります。", w: ["<ruby>家<rt>いえ</rt></ruby>の ちかくの", "<ruby>橋<rt>はし</rt></ruby>の うえを", "<ruby>赤<rt>あか</rt></ruby>い"], exp: "「なにが 通る？」とかんがえると「<strong><ruby>電車<rt>でんしゃ</rt></ruby>が</strong>」がしゅご、「<strong><ruby>通<rt>とお</rt></ruby>ります</strong>」がじゅつごだよ！" },
+            { s: "<ruby>父<rt>ちち</rt></ruby>は", p: "<ruby>行<rt>い</rt></ruby>きます。", sent: "<ruby>毎日<rt>まいにち</rt></ruby> <ruby>朝<rt>あさ</rt></ruby>はやく <ruby>父<rt>ちち</rt></ruby>は <ruby>電車<rt>でんしゃ</rt></ruby>に のって <ruby>会社<rt>かいしゃ</rt></ruby>へ <ruby>行<rt>い</rt></ruby>きます。", w: ["<ruby>毎日<rt>まいにち</rt></ruby> <ruby>朝<rt>あさ</rt></ruby>はやく", "<ruby>電車<rt>でんしゃ</rt></ruby>に のって", "<ruby>会社<rt>かいしゃ</rt></ruby>へ"], exp: "「だれは 行く？」とかんがえると「<strong><ruby>父<rt>ちち</rt></ruby>は</strong>」がしゅご、「<strong><ruby>行<rt>い</rt></ruby>きます</strong>」がじゅつごだよ！" },
+
+            { s: "<ruby>雨<rt>あめ</rt></ruby>が", p: "ふりました。", sent: "<ruby>昨日<rt>きのう</rt></ruby>の <ruby>夕方<rt>ゆうがた</rt></ruby>から <ruby>朝<rt>あさ</rt></ruby>まで つよい <ruby>雨<rt>あめ</rt></ruby>が ふりました。", w: ["<ruby>昨日<rt>きのう</rt></ruby>の <ruby>夕方<rt>ゆうがた</rt></ruby>から", "<ruby>朝<rt>あさ</rt></ruby>まで", "つよい"], exp: "しゅごは「<strong><ruby>雨<rt>あめ</rt></ruby>が</strong>」、じゅつごは「<strong>ふりました</strong>」だよ！" },
+            { s: "<ruby>花<rt>はな</rt></ruby>が", p: "さいています。", sent: "<ruby>学校<rt>がっこう</rt></ruby>の <ruby>花<rt>はな</rt></ruby>だんに いろとりどりの <ruby>花<rt>はな</rt></ruby>が たくさん さいています。", w: ["<ruby>学校<rt>がっこう</rt></ruby>の <ruby>花<rt>はな</rt></ruby>だんに", "いろとりどりの", "たくさん"], exp: "しゅごは「<strong><ruby>花<rt>はな</rt></ruby>が</strong>」、じゅつごは「<strong>さいています</strong>」だよ！" },
+            { s: "<ruby>犬<rt>いぬ</rt></ruby>が", p: "ほえました。", sent: "<ruby>知<rt>し</rt></ruby>らない <ruby>人<rt>ひと</rt></ruby>を <ruby>見<rt>み</rt></ruby>て <ruby>門<rt>もん</rt></ruby>の まえで <ruby>大<rt>おお</rt></ruby>きな <ruby>犬<rt>いぬ</rt></ruby>が ほえました。", w: ["<ruby>知<rt>し</rt></ruby>らない <ruby>人<rt>ひと</rt></ruby>を", "<ruby>門<rt>もん</rt></ruby>の まえで", "<ruby>大<rt>おお</rt></ruby>きな"], exp: "しゅごは「<strong><ruby>犬<rt>いぬ</rt></ruby>が</strong>」、じゅつごは「<strong>ほえました</strong>」だよ！" },
+            { s: "<ruby>風<rt>かぜ</rt></ruby>が", p: "ふいています。", sent: "<ruby>海<rt>うみ</rt></ruby>の ほうから すずしい <ruby>風<rt>かぜ</rt></ruby>が そよそよ ふいています。", w: ["<ruby>海<rt>うみ</rt></ruby>の ほうから", "すずしい", "そよそよ"], exp: "しゅごは「<strong><ruby>風<rt>かぜ</rt></ruby>が</strong>」、じゅつごは「<strong>ふいています</strong>」だよ！" },
+            { s: "<ruby>弟<rt>おとうと</rt></ruby>は", p: "<ruby>買<rt>か</rt></ruby>いました。", sent: "<ruby>日曜日<rt>にちようび</rt></ruby>に おかあさんと いっしょに <ruby>弟<rt>おとうと</rt></ruby>は あたらしい くつを <ruby>買<rt>か</rt></ruby>いました。", w: ["<ruby>日曜日<rt>にちようび</rt></ruby>に", "おかあさんと いっしょに", "あたらしい くつを"], exp: "しゅごは「<strong><ruby>弟<rt>おとうと</rt></ruby>は</strong>」、じゅつごは「<strong><ruby>買<rt>か</rt></ruby>いました</strong>」だよ！" },
+            { s: "<ruby>雲<rt>くも</rt></ruby>が", p: "<ruby>動<rt>うご</rt></ruby>いています。", sent: "<ruby>青<rt>あお</rt></ruby>い <ruby>空<rt>そら</rt></ruby>の うえを ふわふわした <ruby>雲<rt>くも</rt></ruby>が <ruby>動<rt>うご</rt></ruby>いています。", w: ["<ruby>青<rt>あお</rt></ruby>い <ruby>空<rt>そら</rt></ruby>の うえを", "ふわふわした", "<ruby>青<rt>あお</rt></ruby>い <ruby>空<rt>そら</rt></ruby>の"], exp: "しゅごは「<strong><ruby>雲<rt>くも</rt></ruby>が</strong>」、じゅつごは「<strong><ruby>動<rt>うご</rt></ruby>いています</strong>」だよ！" },
+            { s: "<ruby>友<rt>とも</rt></ruby>だちが", p: "<ruby>来<rt>き</rt></ruby>ました。", sent: "<ruby>今日<rt>きょう</rt></ruby>の <ruby>午後<rt>ごご</rt></ruby> わたしの <ruby>家<rt>いえ</rt></ruby>に なかよしの <ruby>友<rt>とも</rt></ruby>だちが <ruby>来<rt>き</rt></ruby>ました。", w: ["<ruby>今日<rt>きょう</rt></ruby>の <ruby>午後<rt>ごご</rt></ruby>", "わたしの <ruby>家<rt>いえ</rt></ruby>に", "なかよしの"], exp: "しゅごは「<strong><ruby>友<rt>とも</rt></ruby>だちが</strong>」、じゅつごは「<strong><ruby>来<rt>き</rt></ruby>ました</strong>」だよ！" },
+            { s: "<ruby>雪<rt>ゆき</rt></ruby>が", p: "つもりました。", sent: "<ruby>夜<rt>よる</rt></ruby>の あいだに <ruby>山<rt>やま</rt></ruby>の うえに まっしろな <ruby>雪<rt>ゆき</rt></ruby>が つもりました。", w: ["<ruby>夜<rt>よる</rt></ruby>の あいだに", "<ruby>山<rt>やま</rt></ruby>の うえに", "まっしろな"], exp: "しゅごは「<strong><ruby>雪<rt>ゆき</rt></ruby>が</strong>」、じゅつごは「<strong>つもりました</strong>」だよ！" },
+            { s: "<ruby>妹<rt>いもうと</rt></ruby>が", p: "うたっています。", sent: "<ruby>部屋<rt>へや</rt></ruby>の <ruby>中<rt>なか</rt></ruby>で <ruby>楽<rt>たの</rt></ruby>しそうに <ruby>妹<rt>いもうと</rt></ruby>が <ruby>歌<rt>うた</rt></ruby>を うたっています。", w: ["<ruby>部屋<rt>へや</rt></ruby>の <ruby>中<rt>なか</rt></ruby>で", "<ruby>楽<rt>たの</rt></ruby>しそうに", "<ruby>歌<rt>うた</rt></ruby>を"], exp: "しゅごは「<strong><ruby>妹<rt>いもうと</rt></ruby>が</strong>」、じゅつごは「<strong>うたっています</strong>」だよ！" },
+            { s: "<ruby>月<rt>つき</rt></ruby>が", p: "<ruby>見<rt>み</rt></ruby>えます。", sent: "<ruby>窓<rt>まど</rt></ruby>の そとに まるくて <ruby>明<rt>あか</rt></ruby>るい <ruby>月<rt>つき</rt></ruby>が きれいに <ruby>見<rt>み</rt></ruby>えます。", w: ["<ruby>窓<rt>まど</rt></ruby>の そとに", "まるくて <ruby>明<rt>あか</rt></ruby>るい", "きれいに"], exp: "しゅごは「<strong><ruby>月<rt>つき</rt></ruby>が</strong>」、じゅつごは「<strong><ruby>見<rt>み</rt></ruby>えます</strong>」だよ！" },
+
+            { s: "かえるが", p: "およぎます。", sent: "<ruby>雨<rt>あめ</rt></ruby>の ふった あとの いけの <ruby>中<rt>なか</rt></ruby>を かえるが げんきに およぎます。", w: ["<ruby>雨<rt>あめ</rt></ruby>の ふった あとの", "いけの <ruby>中<rt>なか</rt></ruby>を", "げんきに"], exp: "しゅごは「<strong>かえるが</strong>」、じゅつごは「<strong>およぎます</strong>」だよ！" },
+            { s: "ぼくは", p: "かきました。", sent: "<ruby>図工<rt>ずこう</rt></ruby>の <ruby>時間<rt>じかん</rt></ruby>に クレヨンを つかって ぼくは <ruby>大<rt>おお</rt></ruby>きな ぞうを かきました。", w: ["<ruby>図工<rt>ずこう</rt></ruby>の <ruby>時間<rt>じかん</rt></ruby>に", "クレヨンを つかって", "<ruby>大<rt>おお</rt></ruby>きな ぞうを"], exp: "しゅごは「<strong>ぼくは</strong>」、じゅつごは「<strong>かきました</strong>」だよ！" },
+            { s: "とんぼが", p: "とんでいます。", sent: "<ruby>秋<rt>あき</rt></ruby>の <ruby>田<rt>た</rt></ruby>んぼの うえを <ruby>赤<rt>あか</rt></ruby>い とんぼが すいすい とんでいます。", w: ["<ruby>秋<rt>あき</rt></ruby>の <ruby>田<rt>た</rt></ruby>んぼの うえを", "<ruby>赤<rt>あか</rt></ruby>い", "すいすい"], exp: "しゅごは「<strong>とんぼが</strong>」、じゅつごは「<strong>とんでいます</strong>」だよ！" },
+            { s: "バスが", p: "つきました。", sent: "<ruby>朝<rt>あさ</rt></ruby>の 8<ruby>時<rt>じ</rt></ruby>に <ruby>駅<rt>えき</rt></ruby>の まえの バスていに <ruby>黄色<rt>きいろ</rt></ruby>い バスが つきました。", w: ["<ruby>朝<rt>あさ</rt></ruby>の 8<ruby>時<rt>じ</rt></ruby>に", "<ruby>駅<rt>えき</rt></ruby>の まえの", "<ruby>黄色<rt>きいろ</rt></ruby>い"], exp: "しゅごは「<strong>バスが</strong>」、じゅつごは「<strong>つきました</strong>」だよ！" },
+            { s: "うさぎが", p: "みみをうごかします。", sent: "ものおとに おどろいて <ruby>小<rt>ちい</rt></ruby>さな うさぎが ながい みみをうごかします。", w: ["ものおとに おどろいて", "<ruby>小<rt>ちい</rt></ruby>さな", "ながい"], exp: "しゅごは「<strong>うさぎが</strong>」、じゅつごは「<strong>みみをうごかします</strong>」だよ！" },
+            { s: "<ruby>船<rt>ふね</rt></ruby>が", p: "でます。", sent: "<ruby>朝<rt>あさ</rt></ruby>の ひかりを あびて みなとから <ruby>白<rt>しろ</rt></ruby>い <ruby>船<rt>ふね</rt></ruby>が でます。", w: ["<ruby>朝<rt>あさ</rt></ruby>の ひかりを あびて", "みなとから", "<ruby>白<rt>しろ</rt></ruby>い"], exp: "しゅごは「<strong><ruby>船<rt>ふね</rt></ruby>が</strong>」、じゅつごは「<strong>でます</strong>」だよ！" },
+            { s: "ありは", p: "はこびます。", sent: "<ruby>夏<rt>なつ</rt></ruby>の あつい ひに <ruby>黒<rt>くろ</rt></ruby>い ありは ちからいっぱい えさを はこびます。", w: ["<ruby>夏<rt>なつ</rt></ruby>の あつい ひに", "<ruby>黒<rt>くろ</rt></ruby>い", "えさを"], exp: "しゅごは「<strong>ありは</strong>」、じゅつごは「<strong>はこびます</strong>」だよ！" },
+            { s: "わたしは", p: "およぎました。", sent: "<ruby>夏休み<rt>なつやすみ</rt></ruby>に <ruby>家族<rt>かぞく</rt></ruby>と いった <ruby>海<rt>うみ</rt></ruby>で わたしは たくさん およぎました。", w: ["<ruby>夏休み<rt>なつやすみ</rt></ruby>に", "<ruby>家族<rt>かぞく</rt></ruby>と いった <ruby>海<rt>うみ</rt></ruby>で", "たくさん"], exp: "しゅごは「<strong>わたしは</strong>」、じゅつごは「<strong>およぎました</strong>」だよ！" },
+            { s: "にじが", p: "でました。", sent: "<ruby>夕方<rt>ゆうがた</rt></ruby>の <ruby>雨<rt>あめ</rt></ruby>が やんだあと <ruby>東<rt>ひがし</rt></ruby>の <ruby>空<rt>そら</rt></ruby>に きれいな にじが でました。", w: ["<ruby>雨<rt>あめ</rt></ruby>が", "<ruby>東<rt>ひがし</rt></ruby>の <ruby>空<rt>そら</rt></ruby>に", "きれいな"], exp: "「<ruby>雨<rt>あめ</rt></ruby>が」に ひっかからないでね！出たのは「<strong>にじが</strong>」だよ！" },
+            { s: "せみが", p: "とまっています。", sent: "<ruby>公園<rt>こうえん</rt></ruby>の <ruby>太<rt>ふと</rt></ruby>い <ruby>木<rt>き</rt></ruby>の みきに せみが じっと とまっています。", w: ["<ruby>公園<rt>こうえん</rt></ruby>の", "<ruby>太<rt>ふと</rt></ruby>い <ruby>木<rt>き</rt></ruby>の みきに", "じっと"], exp: "しゅごは「<strong>せみが</strong>」、じゅつごは「<strong>とまっています</strong>」だよ！" },
+
+            { s: "<ruby>母<rt>はは</rt></ruby>は", p: "あらいます。", sent: "<ruby>晩<rt>ばん</rt></ruby>ごはんが おわってから <ruby>台所<rt>だいどころ</rt></ruby>で <ruby>母<rt>はは</rt></ruby>は おさらを あらいます。", w: ["<ruby>晩<rt>ばん</rt></ruby>ごはんが", "<ruby>台所<rt>だいどころ</rt></ruby>で", "おさらを"], exp: "しゅごは「<strong><ruby>母<rt>はは</rt></ruby>は</strong>」、じゅつごは「<strong>あらいます</strong>」だよ！" },
+            { s: "こいぬが", p: "ねむっています。", sent: "あたたかい <ruby>毛布<rt>もうふ</rt></ruby>の うえで こいぬが ぐっすり ねむっています。", w: ["あたたかい <ruby>毛布<rt>もうふ</rt></ruby>の うえで", "ぐっすり", "あたたかい"], exp: "しゅごは「<strong>こいぬが</strong>」、じゅつごは「<strong>ねむっています</strong>」だよ！" },
+            { s: "<ruby>先生<rt>せんせい</rt></ruby>は", p: "かきました。", sent: "<ruby>黒板<rt>こくばん</rt></ruby>に <ruby>白<rt>しろ</rt></ruby>い チョークで <ruby>先生<rt>せんせい</rt></ruby>は あたらしい <ruby>漢字<rt>かんじ</rt></ruby>を かきました。", w: ["<ruby>黒板<rt>こくばん</rt></ruby>に", "<ruby>白<rt>しろ</rt></ruby>い チョークで", "あたらしい <ruby>漢字<rt>かんじ</rt></ruby>を"], exp: "しゅごは「<strong><ruby>先生<rt>せんせい</rt></ruby>は</strong>」、じゅつごは「<strong>かきました</strong>」だよ！" },
+            { s: "リスが", p: "あつめています。", sent: "<ruby>森<rt>もり</rt></ruby>の <ruby>中<rt>なか</rt></ruby>で <ruby>冬<rt>ふゆ</rt></ruby>に そなえて リスが どんぐりを あつめています。", w: ["<ruby>森<rt>もり</rt></ruby>の <ruby>中<rt>なか</rt></ruby>で", "<ruby>冬<rt>ふゆ</rt></ruby>に そなえて", "どんぐりを"], exp: "しゅごは「<strong>リスが</strong>」、じゅつごは「<strong>あつめています</strong>」だよ！" },
+            { s: "<ruby>鐘<rt>かね</rt></ruby>が", p: "なりました。", sent: "<ruby>昼<rt>ひる</rt></ruby>の 12<ruby>時<rt>じ</rt></ruby>に なると <ruby>町<rt>まち</rt></ruby>の <ruby>時計台<rt>とけいだい</rt></ruby>の <ruby>鐘<rt>かね</rt></ruby>が なりました。", w: ["<ruby>昼<rt>ひる</rt></ruby>の 12<ruby>時<rt>じ</rt></ruby>に", "<ruby>町<rt>まち</rt></ruby>の <ruby>時計台<rt>とけいだい</rt></ruby>の", "なると"], exp: "しゅごは「<strong><ruby>鐘<rt>かね</rt></ruby>が</strong>」、じゅつごは「<strong>なりました</strong>」だよ！" },
+            { s: "ぼくは", p: "ひろいました。", sent: "<ruby>通学路<rt>つうがくろ</rt></ruby>の <ruby>道<rt>みち</rt></ruby>ばたで ぼくは <ruby>赤<rt>あか</rt></ruby>い おちばを ひろいました。", w: ["<ruby>通学路<rt>つうがくろ</rt></ruby>の <ruby>道<rt>みち</rt></ruby>ばたで", "<ruby>赤<rt>あか</rt></ruby>い おちばを", "<ruby>赤<rt>あか</rt></ruby>い"], exp: "しゅごは「<strong>ぼくは</strong>」、じゅつごは「<strong>ひろいました</strong>」だよ！" },
+            { s: "<ruby>太陽<rt>たいよう</rt></ruby>が", p: "てらします。", sent: "<ruby>昼間<rt>ひるま</rt></ruby>の <ruby>空<rt>そら</rt></ruby>から <ruby>地上<rt>ちじょう</rt></ruby>を <ruby>太陽<rt>たいよう</rt></ruby>が あかるく てらします。", w: ["<ruby>昼間<rt>ひるま</rt></ruby>の <ruby>空<rt>そら</rt></ruby>から", "<ruby>地上<rt>ちじょう</rt></ruby>を", "あかるく"], exp: "しゅごは「<strong><ruby>太陽<rt>たいよう</rt></ruby>が</strong>」、じゅつごは「<strong>てらします</strong>」だよ！" },
+            { s: "ふうせんが", p: "とんでいきました。", sent: "<ruby>手<rt>て</rt></ruby>から はなれた <ruby>赤<rt>あか</rt></ruby>い ふうせんが <ruby>空<rt>そら</rt></ruby>たかく とんでいきました。", w: ["<ruby>手<rt>て</rt></ruby>から はなれた", "<ruby>赤<rt>あか</rt></ruby>い", "<ruby>空<rt>そら</rt></ruby>たかく"], exp: "しゅごは「<strong>ふうせんが</strong>」、じゅつごは「<strong>とんでいきました</strong>」だよ！" },
+            { s: "カモメが", p: "とんでいます。", sent: "<ruby>波<rt>なみ</rt></ruby>の しぶきが あがる <ruby>海<rt>うみ</rt></ruby>の うえを カモメが とんでいます。", w: ["<ruby>波<rt>なみ</rt></ruby>の しぶきが", "<ruby>海<rt>うみ</rt></ruby>の うえを", "あがる"], exp: "「しぶきが」に ひっかからないでね！とんでいるのは「<strong>カモメが</strong>」だよ！" },
+            { s: "わたしは", p: "うけとりました。", sent: "<ruby>郵便<rt>ゆうびん</rt></ruby>やさんから わたしは おばあちゃんの <ruby>手紙<rt>てがみ</rt></ruby>を うけとりました。", w: ["<ruby>郵便<rt>ゆうびん</rt></ruby>やさんから", "おばあちゃんの <ruby>手紙<rt>てがみ</rt></ruby>を", "おばあちゃんの"], exp: "しゅごは「<strong>わたしは</strong>」、じゅつごは「<strong>うけとりました</strong>」だよ！" },
+
+            // === 13〜16階：レベル4（主語の前に長い説明がつく「ひっかけ」長文 40問） ===
+            { s: "カレーは", p: "おいしいです。", sent: "<ruby>昨日<rt>きのう</rt></ruby> <ruby>母<rt>はは</rt></ruby>が <ruby>作<rt>つく</rt></ruby>ってくれた カレーは とても おいしいです。", w: ["<ruby>母<rt>はは</rt></ruby>が", "<ruby>作<rt>つく</rt></ruby>ってくれた", "<ruby>昨日<rt>きのう</rt></ruby> <ruby>母<rt>はは</rt></ruby>が"], exp: "ひっかけちゅうい！「<ruby>母<rt>はは</rt></ruby>が」ではなく、「なにが おいしいの？」とかんがえると「<strong>カレーは</strong>」がしゅご、「<strong>おいしいです</strong>」がじゅつごだよ！" },
+            { s: "<ruby>本<rt>ほん</rt></ruby>は", p: "おもしろかったです。", sent: "<ruby>図書室<rt>としょしつ</rt></ruby>で <ruby>兄<rt>あに</rt></ruby>が かりてきた <ruby>動物<rt>どうぶつ</rt></ruby>の <ruby>本<rt>ほん</rt></ruby>は とても おもしろかったです。", w: ["<ruby>兄<rt>あに</rt></ruby>が", "<ruby>図書室<rt>としょしつ</rt></ruby>で", "<ruby>動物<rt>どうぶつ</rt></ruby>の"], exp: "「<ruby>兄<rt>あに</rt></ruby>が」に だまされないで！「なにが おもしろかった？」とみると「<strong><ruby>本<rt>ほん</rt></ruby>は</strong>」がしゅご、「<strong>おもしろかったです</strong>」がじゅつごだよ！" },
+            { s: "ゆめは", p: "なることです。", sent: "わたしの <ruby>将来<rt>しょうらい</rt></ruby>の ゆめは やさしい おいしゃさんに なることです。", w: ["わたしの", "おいしゃさんに", "わたしの <ruby>将来<rt>しょうらい</rt></ruby>の"], exp: "「なにが なること？」とかんがえると「<strong>ゆめは</strong>」がしゅご、「<strong>なることです</strong>」がじゅつごだよ！" },
+            { s: "<ruby>犬<rt>いぬ</rt></ruby>は", p: "かわいいです。", sent: "<ruby>隣<rt>となり</rt></ruby>の <ruby>家<rt>いえ</rt></ruby>で かっている <ruby>小<rt>ちい</rt></ruby>さくて <ruby>白<rt>しろ</rt></ruby>い <ruby>犬<rt>いぬ</rt></ruby>は とても かわいいです。", w: ["<ruby>隣<rt>となり</rt></ruby>の <ruby>家<rt>いえ</rt></ruby>で", "かっている", "<ruby>小<rt>ちい</rt></ruby>さくて <ruby>白<rt>しろ</rt></ruby>い"], exp: "「なにが かわいい？」とかんがえると「<strong><ruby>犬<rt>いぬ</rt></ruby>は</strong>」がしゅご、「<strong>かわいいです</strong>」がじゅつごだよ！" },
+            { s: "<ruby>絵<rt>え</rt></ruby>は", p: "<ruby>上手<rt>じょうず</rt></ruby>です。", sent: "<ruby>妹<rt>いもうと</rt></ruby>が <ruby>色<rt>いろ</rt></ruby>えんぴつで <ruby>書<rt>か</rt></ruby>いた <ruby>花<rt>はな</rt></ruby>の <ruby>絵<rt>え</rt></ruby>は とても <ruby>上手<rt>じょうず</rt></ruby>です。", w: ["<ruby>妹<rt>いもうと</rt></ruby>が", "<ruby>書<rt>か</rt></ruby>いた", "<ruby>花<rt>はな</rt></ruby>の"], exp: "「<ruby>妹<rt>いもうと</rt></ruby>が」ではなく、「なにが <ruby>上手<rt>じょうず</rt></ruby>？」とみると「<strong><ruby>絵<rt>え</rt></ruby>は</strong>」がしゅご、「<strong><ruby>上手<rt>じょうず</rt></ruby>です</strong>」がじゅつごだよ！" },
+            { s: "ケーキは", p: "<ruby>甘<rt>あま</rt></ruby>かったです。", sent: "<ruby>誕生日<rt>たんじょうび</rt></ruby>に <ruby>父<rt>ちち</rt></ruby>が <ruby>買<rt>か</rt></ruby>ってきた いちごの ケーキは とても <ruby>甘<rt>あま</rt></ruby>かったです。", w: ["<ruby>父<rt>ちち</rt></ruby>が", "<ruby>買<rt>か</rt></ruby>ってきた", "いちごの"], exp: "「なにが <ruby>甘<rt>あま</rt></ruby>かった？」とかんがえると「<strong>ケーキは</strong>」がしゅご、「<strong><ruby>甘<rt>あま</rt></ruby>かったです</strong>」がじゅつごだよ！" },
+            { s: "<ruby>電車<rt>でんしゃ</rt></ruby>は", p: "はやいです。", sent: "<ruby>東京<rt>とうきょう</rt></ruby>まで むかう あたらしい <ruby>新幹線<rt>しんかんせん</rt></ruby>の <ruby>電車<rt>でんしゃ</rt></ruby>は すごく はやいです。", w: ["<ruby>東京<rt>とうきょう</rt></ruby>まで", "あたらしい", "<ruby>新幹線<rt>しんかんせん</rt></ruby>の"], exp: "しゅごは「<strong><ruby>電車<rt>でんしゃ</rt></ruby>は</strong>」、じゅつごは「<strong>はやいです</strong>」だよ！" },
+            { s: "<ruby>歌<rt>うた</rt></ruby>は", p: "<ruby>楽<rt>たの</rt></ruby>しいです。", sent: "<ruby>音楽<rt>おんがく</rt></ruby>の <ruby>時間<rt>じかん</rt></ruby>に みんなで うたう <ruby>歌<rt>うた</rt></ruby>は いつも <ruby>楽<rt>たの</rt></ruby>しいです。", w: ["<ruby>音楽<rt>おんがく</rt></ruby>の <ruby>時間<rt>じかん</rt></ruby>に", "みんなで", "うたう"], exp: "しゅごは「<strong><ruby>歌<rt>うた</rt></ruby>は</strong>」、じゅつごは「<strong><ruby>楽<rt>たの</rt></ruby>しいです</strong>」だよ！" },
+            { s: "<ruby>花<rt>はな</rt></ruby>は", p: "きれいです。", sent: "<ruby>春<rt>はる</rt></ruby>に なると <ruby>川<rt>かわ</rt></ruby>の そばに さく <ruby>黄色<rt>きいろ</rt></ruby>い <ruby>花<rt>はな</rt></ruby>は とても きれいです。", w: ["<ruby>春<rt>はる</rt></ruby>に なると", "<ruby>川<rt>かわ</rt></ruby>の そばに", "<ruby>黄色<rt>きいろ</rt></ruby>い"], exp: "しゅごは「<strong><ruby>花<rt>はな</rt></ruby>は</strong>」、じゅつごは「<strong>きれいです</strong>」だよ！" },
+            { s: "<ruby>話<rt>はなし</rt></ruby>は", p: "ためになります。", sent: "<ruby>朝<rt>あさ</rt></ruby>礼で <ruby>校長<rt>こうちょう</rt></ruby><ruby>先生<rt>せんせい</rt></ruby>が してくださる <ruby>話<rt>はなし</rt></ruby>は いつも ためになります。", w: ["<ruby>校長<rt>こうちょう</rt></ruby><ruby>先生<rt>せんせい</rt></ruby>が", "<ruby>朝<rt>あさ</rt></ruby>礼で", "してくださる"], exp: "「<ruby>校長<rt>こうちょう</rt></ruby><ruby>先生<rt>せんせい</rt></ruby>が」ではなく、「なにが ためになる？」とみると「<strong><ruby>話<rt>はなし</rt></ruby>は</strong>」がしゅごだよ！" },
+
+            { s: "りんごは", p: "だいすきです。", sent: "<ruby>青森<rt>あおもり</rt></ruby>の おばあちゃんが おくってくれた りんごは みんな だいすきです。", w: ["おばあちゃんが", "おくってくれた", "<ruby>青森<rt>あおもり</rt></ruby>の"], exp: "「おばあちゃんが」に ひっかからないでね！「なにが だいすき？」とみると「<strong>りんごは</strong>」がしゅごだよ！" },
+            { s: "<ruby>山<rt>やま</rt></ruby>は", p: "うつくしいです。", sent: "<ruby>雪<rt>ゆき</rt></ruby>が つもった <ruby>冬<rt>ふゆ</rt></ruby>の <ruby>富士山<rt>ふじさん</rt></ruby>の <ruby>山<rt>やま</rt></ruby>は ほんとうに うつくしいです。", w: ["<ruby>雪<rt>ゆき</rt></ruby>が", "つもった", "<ruby>冬<rt>ふゆ</rt></ruby>の"], exp: "「<ruby>雪<rt>ゆき</rt></ruby>が」ではなく、「なにが うつくしい？」とみると「<strong><ruby>山<rt>やま</rt></ruby>は</strong>」がしゅごだよ！" },
+            { s: "しゅくだいは", p: "おわりました。", sent: "<ruby>先生<rt>せんせい</rt></ruby>に 出された <ruby>今日<rt>きょう</rt></ruby>の 算数の しゅくだいは もう おわりました。", w: ["<ruby>先生<rt>せんせい</rt></ruby>に", "<ruby>今日<rt>きょう</rt></ruby>の", "算数の"], exp: "しゅごは「<strong>しゅくだいは</strong>」、じゅつごは「<strong>おわりました</strong>」だよ！" },
+            { s: "<ruby>公園<rt>こうえん</rt></ruby>は", p: "<ruby>広<rt>ひろ</rt></ruby>いです。", sent: "<ruby>町<rt>まち</rt></ruby>の まんなかに あたらしく できた <ruby>公園<rt>こうえん</rt></ruby>は とても <ruby>広<rt>ひろ</rt></ruby>いです。", w: ["<ruby>町<rt>まち</rt></ruby>の まんなかに", "あたらしく", "できた"], exp: "しゅごは「<strong><ruby>公園<rt>こうえん</rt></ruby>は</strong>」、じゅつごは「<strong><ruby>広<rt>ひろ</rt></ruby>いです</strong>」だよ！" },
+            { s: "<ruby>手紙<rt>てがみ</rt></ruby>は", p: "うれしかったです。", sent: "<ruby>遠<rt>とお</rt></ruby>くへ ひっこした <ruby>友<rt>とも</rt></ruby>だちから とどいた <ruby>手紙<rt>てがみ</rt></ruby>は とても うれしかったです。", w: ["<ruby>友<rt>とも</rt></ruby>だちから", "ひっこした", "とどいた"], exp: "しゅごは「<strong><ruby>手紙<rt>てがみ</rt></ruby>は</strong>」、じゅつごは「<strong>うれしかったです</strong>」だよ！" },
+            { s: "<ruby>水<rt>みず</rt></ruby>は", p: "つめたいです。", sent: "<ruby>山<rt>やま</rt></ruby>の おくから ながれてくる <ruby>川<rt>かわ</rt></ruby>の <ruby>水<rt>みず</rt></ruby>は <ruby>夏<rt>なつ</rt></ruby>でも つめたいです。", w: ["<ruby>山<rt>やま</rt></ruby>の おくから", "ながれてくる", "<ruby>川<rt>かわ</rt></ruby>の"], exp: "しゅごは「<strong><ruby>水<rt>みず</rt></ruby>は</strong>」、じゅつごは「<strong>つめたいです</strong>」だよ！" },
+            { s: "<ruby>時計<rt>とけい</rt></ruby>は", p: "<ruby>宝物<rt>たからもの</rt></ruby>です。", sent: "<ruby>入学<rt>にゅうがく</rt></ruby>の おいわいに おじいちゃんが くれた <ruby>時計<rt>とけい</rt></ruby>は わたしの <ruby>宝物<rt>たからもの</rt></ruby>です。", w: ["おじいちゃんが", "くれた", "<ruby>入学<rt>にゅうがく</rt></ruby>の おいわいに"], exp: "「おじいちゃんが」ではなく、「なにが <ruby>宝物<rt>たからもの</rt></ruby>？」とみると「<strong><ruby>時計<rt>とけい</rt></ruby>は</strong>」がしゅごだよ！" },
+            { s: "<ruby>風<rt>かぜ</rt></ruby>は", p: "気持ちいいです。", sent: "<ruby>木<rt>き</rt></ruby>の <ruby>葉<rt>は</rt></ruby>を ゆらしながら ふいてくる <ruby>風<rt>かぜ</rt></ruby>は とても 気持ちいいです。", w: ["<ruby>木<rt>き</rt></ruby>の <ruby>葉<rt>は</rt></ruby>を", "ゆらしながら", "ふいてくる"], exp: "しゅごは「<strong><ruby>風<rt>かぜ</rt></ruby>は</strong>」、じゅつごは「<strong>気持ちいいです</strong>」だよ！" },
+            { s: "パンは", p: "やわらかいです。", sent: "<ruby>朝<rt>あさ</rt></ruby>はやく パンやさんが やいてくれた パンは ふわふわで やわらかいです。", w: ["パンやさんが", "やいてくれた", "<ruby>朝<rt>あさ</rt></ruby>はやく"], exp: "「パンやさんが」ではなく、「なにが やわらかい？」とみると「<strong>パンは</strong>」がしゅごだよ！" },
+            { s: "<ruby>星<rt>ほし</rt></ruby>は", p: "<ruby>明<rt>あか</rt></ruby>るいです。", sent: "<ruby>雲<rt>くも</rt></ruby>が ひとつも ない <ruby>夜<rt>よる</rt></ruby>に <ruby>見<rt>み</rt></ruby>える <ruby>一番<rt>いちばん</rt></ruby> <ruby>星<rt>ほし</rt></ruby>は とても <ruby>明<rt>あか</rt></ruby>るいです。", w: ["<ruby>雲<rt>くも</rt></ruby>が", "ひとつも ない", "<ruby>夜<rt>よる</rt></ruby>に <ruby>見<rt>み</rt></ruby>える"], exp: "「<ruby>雲<rt>くも</rt></ruby>が」ではなく、「なにが <ruby>明<rt>あか</rt></ruby>るい？」とみると「<strong><ruby>星<rt>ほし</rt></ruby>は</strong>」がしゅごだよ！" },
+
+            { s: "こたえは", p: "わかりました。", sent: "なんども かんがえて やっと わかった 算数の こたえは ほんとうに わかりました。", w: ["なんども かんがえて", "やっと わかった", "算数の"], exp: "しゅごは「<strong>こたえは</strong>」、じゅつごは「<strong>わかりました</strong>」だよ！" },
+            { s: "くつは", p: "はきやすいです。", sent: "<ruby>先週<rt>せんしゅう</rt></ruby> <ruby>母<rt>はは</rt></ruby>と おみせで えらんだ <ruby>赤<rt>あか</rt></ruby>い くつは とても はきやすいです。", w: ["<ruby>母<rt>はは</rt></ruby>と", "おみせで えらんだ", "<ruby>赤<rt>あか</rt></ruby>い"], exp: "しゅごは「<strong>くつは</strong>」、じゅつごは「<strong>はきやすいです</strong>」だよ！" },
+            { s: "<ruby>船<rt>ふね</rt></ruby>は", p: "おおきかったです。", sent: "<ruby>夏休み<rt>なつやすみ</rt></ruby>に <ruby>港<rt>みなと</rt></ruby>で <ruby>見<rt>み</rt></ruby>た <ruby>白<rt>しろ</rt></ruby>い <ruby>客船<rt>きゃくせん</rt></ruby>の <ruby>船<rt>ふね</rt></ruby>は ビルのように おおきかったです。", w: ["<ruby>港<rt>みなと</rt></ruby>で <ruby>見<rt>み</rt></ruby>た", "<ruby>白<rt>しろ</rt></ruby>い", "ビルのように"], exp: "しゅごは「<strong><ruby>船<rt>ふね</rt></ruby>は</strong>」、じゅつごは「<strong>おおきかったです</strong>」だよ！" },
+            { s: "おにぎりは", p: "さいこうです。", sent: "<ruby>遠足<rt>えんそく</rt></ruby>の おひるに <ruby>山<rt>やま</rt></ruby>の うえで たべる おにぎりは いつも さいこうです。", w: ["<ruby>遠足<rt>えんそく</rt></ruby>の おひるに", "<ruby>山<rt>やま</rt></ruby>の うえで", "たべる"], exp: "しゅごは「<strong>おにぎりは</strong>」、じゅつごは「<strong>さいこうです</strong>」だよ！" },
+            { s: "うさぎは", p: "げんきです。", sent: "<ruby>二年生<rt>にねんせい</rt></ruby>の みんなで まいにち おせわをしている うさぎは いつも げんきです。", w: ["みんなで", "おせわをしている", "<ruby>二年生<rt>にねんせい</rt></ruby>の"], exp: "しゅごは「<strong>うさぎは</strong>」、じゅつごは「<strong>げんきです</strong>」だよ！" },
+            { s: "<ruby>声<rt>こえ</rt></ruby>は", p: "ひびきました。", sent: "<ruby>運動会<rt>うんどうかい</rt></ruby>で みんなが いっしょうけんめい おうえんする <ruby>声<rt>こえ</rt></ruby>は <ruby>空<rt>そら</rt></ruby>まで ひびきました。", w: ["みんなが", "おうえんする", "<ruby>空<rt>そら</rt></ruby>まで"], exp: "「みんなが」ではなく、「なにが ひびいた？」とみると「<strong><ruby>声<rt>こえ</rt></ruby>は</strong>」がしゅごだよ！" },
+            { s: "<ruby>雪<rt>ゆき</rt></ruby>だるまは", p: "とけました。", sent: "<ruby>朝<rt>あさ</rt></ruby>はやく おきて 弟と つくった <ruby>大<rt>おお</rt></ruby>きな <ruby>雪<rt>ゆき</rt></ruby>だるまは おひるに とけました。", w: ["弟と つくった", "<ruby>大<rt>おお</rt></ruby>きな", "おひるに"], exp: "しゅごは「<strong><ruby>雪<rt>ゆき</rt></ruby>だるまは</strong>」、じゅつごは「<strong>とけました</strong>」だよ！" },
+            { s: "<ruby>虹<rt>にじ</rt></ruby>は", p: "うつくしかったです。", sent: "<ruby>台風<rt>たいふう</rt></ruby>が すぎさった あとの <ruby>青空<rt>あおぞら</rt></ruby>に かかった <ruby>虹<rt>にじ</rt></ruby>は とても うつくしかったです。", w: ["<ruby>台風<rt>たいふう</rt></ruby>が", "<ruby>青空<rt>あおぞら</rt></ruby>に かかった", "すぎさった"], exp: "「<ruby>台風<rt>たいふう</rt></ruby>が」ではなく、「なにが うつくしかった？」とみると「<strong><ruby>虹<rt>にじ</rt></ruby>は</strong>」がしゅごだよ！" },
+            { s: "かばんは", p: "おもいです。", sent: "<ruby>月曜日<rt>げつようび</rt></ruby>の <ruby>朝<rt>あさ</rt></ruby> <ruby>教科書<rt>きょうかしょ</rt></ruby>が たくさん 入った かばんは とても おもいです。", w: ["<ruby>教科書<rt>きょうかしょ</rt></ruby>が", "たくさん 入った", "<ruby>月曜日<rt>げつようび</rt></ruby>の <ruby>朝<rt>あさ</rt></ruby>"], exp: "「<ruby>教科書<rt>きょうかしょ</rt></ruby>が」ではなく、「なにが おもい？」とみると「<strong>かばんは</strong>」がしゅごだよ！" },
+            { s: "<ruby>教室<rt>きょうしつ</rt></ruby>は", p: "にぎやかです。", sent: "<ruby>雨<rt>あめ</rt></ruby>の ひの <ruby>昼休み<rt>ひるやすみ</rt></ruby>に みんなが あつまる <ruby>教室<rt>きょうしつ</rt></ruby>は いつも にぎやかです。", w: ["みんなが", "<ruby>雨<rt>あめ</rt></ruby>の ひの", "あつまる"], exp: "「みんなが」ではなく、「どこが にぎやか？」とみると「<strong><ruby>教室<rt>きょうしつ</rt></ruby>は</strong>」がしゅごだよ！" },
+
+            { s: "なまえは", p: "きまりました。", sent: "<ruby>クラス<rt>くらす</rt></ruby>の みんなで はなしあって きめた うさぎの なまえは やっと きまりました。", w: ["みんなで", "はなしあって きめた", "うさぎの"], exp: "しゅごは「<strong>なまえは</strong>」、じゅつごは「<strong>きまりました</strong>」だよ！" },
+            { s: "スイカは", p: "あまかったです。", sent: "<ruby>畑<rt>はたけ</rt></ruby>で おじいちゃんが だいじに そだてた <ruby>丸<rt>まる</rt></ruby>い スイカは とても あまかったです。", w: ["おじいちゃんが", "だいじに そだてた", "<ruby>丸<rt>まる</rt></ruby>い"], exp: "「おじいちゃんが」ではなく、「なにが あまかった？」とみると「<strong>スイカは</strong>」がしゅごだよ！" },
+            { s: "おとは", p: "きこえます。", sent: "<ruby>音楽室<rt>おんがくしつ</rt></ruby>から ピアノを ひく やさしい おとは ろうかまで きこえます。", w: ["<ruby>音楽室<rt>おんがくしつ</rt></ruby>から", "ピアノを ひく", "ろうかまで"], exp: "しゅごは「<strong>おとは</strong>」、じゅつごは「<strong>きこえます</strong>」だよ！" },
+            { s: "たねは", p: "めをだしました。", sent: "<ruby>春<rt>はる</rt></ruby>に みんなで うえた あさがおの たねは げんきに めをだしました。", w: ["みんなで", "あさがおの", "げんきに"], exp: "しゅごは「<strong>たねは</strong>」、じゅつごは「<strong>めをだしました</strong>」だよ！" },
+            { s: "おしろは", p: "たかいです。", sent: "<ruby>山<rt>やま</rt></ruby>の てっぺんに たっている むかしの おしろは とても たかいです。", w: ["<ruby>山<rt>やま</rt></ruby>の てっぺんに", "たっている", "むかしの"], exp: "しゅごは「<strong>おしろは</strong>」、じゅつごは「<strong>たかいです</strong>」だよ！" },
+            { s: "こおりは", p: "すべります。", sent: "<ruby>冬<rt>ふゆ</rt></ruby>の 朝に いけの うえに はった うすい こおりは よく すべります。", w: ["いけの うえに", "はった", "うすい"], exp: "しゅごは「<strong>こおりは</strong>」、じゅつごは「<strong>すべります</strong>」だよ！" },
+            { s: "てぶくろは", p: "あたたかいです。", sent: "<ruby>おばあちゃん<rt>おばあちゃん</rt></ruby>が けいとで あんでくれた てぶくろは とても あたたかいです。", w: ["<ruby>おばあちゃん<rt>おばあちゃん</rt></ruby>が", "けいとで", "あんでくれた"], exp: "しゅごは「<strong>てぶくろは</strong>」、じゅつごは「<strong>あたたかいです</strong>」だよ！" },
+            { s: "みちは", p: "ぬれています。", sent: "<ruby>きのう<rt>きのう</rt></ruby>の よる たくさん <ruby>雨<rt>あめ</rt></ruby>が ふった みちは まだ ぬれています。", w: ["<ruby>雨<rt>あめ</rt></ruby>が", "ふった", "まだ"], exp: "「<ruby>雨<rt>あめ</rt></ruby>が」ではなく、「なにが ぬれている？」とみると「<strong>みちは</strong>」がしゅごだよ！" },
+            { s: "とりは", p: "とびたちました。", sent: "<ruby>えさ<rt>えさ</rt></ruby>を たべおわった <ruby>白<rt>しろ</rt></ruby>い とりは <ruby>森<rt>もり</rt></ruby>の ほうへ とびたちました。", w: ["<ruby>えさ<rt>えさ</rt></ruby>を たべおわった", "<ruby>白<rt>しろ</rt></ruby>い", "<ruby>森<rt>もり</rt></ruby>の ほうへ"], exp: "しゅごは「<strong>とりは</strong>」、じゅつごは「<strong>とびたちました</strong>」だよ！" },
+            { s: "ひかりは", p: "まぶしいです。", sent: "<ruby>雲<rt>くも</rt></ruby>の あいだ から さしこむ <ruby>太陽<rt>たいよう</rt></ruby>の ひかりは とても まぶしいです。", w: ["<ruby>雲<rt>くも</rt></ruby>の あいだ から", "さしこむ", "<ruby>太陽<rt>たいよう</rt></ruby>の"], exp: "しゅごは「<strong>ひかりは</strong>」、じゅつごは「<strong>まぶしいです</strong>」だよ！" },
+
+            // === 17〜20階：レベル5（おしろのちょうじょう！長い文・総まとめ 40問） ===
+            { s: "わたしは", p: "うれしかったです。", sent: "<ruby>運動会<rt>うんどうかい</rt></ruby>の かけっこで ころばずに さいごまで <ruby>走<rt>はし</rt></ruby>りきったとき わたしは とても うれしかったです。", w: ["<ruby>運動会<rt>うんどうかい</rt></ruby>の", "かけっこで", "さいごまで"], exp: "長いぶんでも おちついて！「だれが うれしかった？」とみると「<strong>わたしは</strong>」がしゅご、「<strong>うれしかったです</strong>」がじゅつごだよ！" },
+            { s: "<ruby>小鳥<rt>ことり</rt></ruby>が", p: "とびたちました。", sent: "<ruby>雨<rt>あめ</rt></ruby>が やんで <ruby>空<rt>そら</rt></ruby>に きれいな にじが かかったころ <ruby>森<rt>もり</rt></ruby>の <ruby>木<rt>き</rt></ruby>から <ruby>小鳥<rt>ことり</rt></ruby>が とびたちました。", w: ["<ruby>雨<rt>あめ</rt></ruby>が", "にじが", "<ruby>森<rt>もり</rt></ruby>の <ruby>木<rt>き</rt></ruby>から"], exp: "「<ruby>雨<rt>あめ</rt></ruby>が」「にじが」と たくさん 出てくるけれど、とびたったのは「<strong><ruby>小鳥<rt>ことり</rt></ruby>が</strong>」！これが しゅごだよ！" },
+            { s: "<ruby>本<rt>ほん</rt></ruby>は", p: "たからものです。", sent: "<ruby>二年生<rt>にねんせい</rt></ruby>に なった おいわいに <ruby>父<rt>ちち</rt></ruby>と <ruby>母<rt>はは</rt></ruby>が かってくれた ずかんの <ruby>本<rt>ほん</rt></ruby>は わたしの たからものです。", w: ["<ruby>父<rt>ちち</rt></ruby>と <ruby>母<rt>はは</rt></ruby>が", "<ruby>二年生<rt>にねんせい</rt></ruby>に", "ずかんの"], exp: "「なにが たからもの？」とかんがえると「<strong><ruby>本<rt>ほん</rt></ruby>は</strong>」がしゅご、「<strong>たからものです</strong>」がじゅつごだよ！" },
+            { s: "<ruby>弟<rt>おとうと</rt></ruby>は", p: "ねむってしまいました。", sent: "<ruby>動物園<rt>どうぶつえん</rt></ruby>で たくさん 歩いた <ruby>帰<rt>かえ</rt></ruby>りの <ruby>電車<rt>でんしゃ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>で <ruby>弟<rt>おとうと</rt></ruby>は ぐっすり ねむってしまいました。", w: ["<ruby>動物園<rt>どうぶつえん</rt></ruby>で", "<ruby>電車<rt>でんしゃ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>で", "ぐっすり"], exp: "「だれは ねむった？」とみると「<strong><ruby>弟<rt>おとうと</rt></ruby>は</strong>」がしゅご、「<strong>ねむってしまいました</strong>」がじゅつごだよ！" },
+            { s: "<ruby>花<rt>はな</rt></ruby>が", p: "さきました。", sent: "<ruby>一年生<rt>いちねんせい</rt></ruby>の ときに みんなで うえた チューリップの <ruby>花<rt>はな</rt></ruby>が <ruby>春<rt>はる</rt></ruby>に なって きれいに さきました。", w: ["みんなで", "チューリップの", "<ruby>春<rt>はる</rt></ruby>に なって"], exp: "「なにが さいた？」とみると「<strong><ruby>花<rt>はな</rt></ruby>が</strong>」がしゅご、「<strong>さきました</strong>」がじゅつごだよ！" },
+            { s: "<ruby>先生<rt>せんせい</rt></ruby>は", p: "ほめてくださいました。", sent: "むずかしい 漢字の テストで なんども れんしゅうした わたしを <ruby>先生<rt>せんせい</rt></ruby>は やさしく ほめてくださいました。", w: ["わたしを", "漢字の テストで", "やさしく"], exp: "「だれは ほめた？」とみると「<strong><ruby>先生<rt>せんせい</rt></ruby>は</strong>」がしゅご、「<strong>ほめてくださいました</strong>」がじゅつごだよ！" },
+            { s: "スイカは", p: "おいしかったです。", sent: "<ruby>夏休み<rt>なつやすみ</rt></ruby>に いなかの おじいちゃんの <ruby>家<rt>いえ</rt></ruby>の いどで ひやした スイカは とても おいしかったです。", w: ["おじいちゃんの", "<ruby>夏休み<rt>なつやすみ</rt></ruby>に", "ひやした"], exp: "「なにが おいしかった？」とみると「<strong>スイカは</strong>」がしゅご、「<strong>おいしかったです</strong>」がじゅつごだよ！" },
+            { s: "<ruby>犬<rt>いぬ</rt></ruby>が", p: "むかえてくれます。", sent: "<ruby>学校<rt>がっこう</rt></ruby>から かえって <ruby>家<rt>いえ</rt></ruby>の ドアを あけると いつも <ruby>元気<rt>げんき</rt></ruby>な <ruby>犬<rt>いぬ</rt></ruby>が しっぽを ふって むかえてくれます。", w: ["<ruby>学校<rt>がっこう</rt></ruby>から", "ドアを", "しっぽを ふって"], exp: "「なにが むかえてくれる？」とみると「<strong><ruby>犬<rt>いぬ</rt></ruby>が</strong>」がしゅご、「<strong>むかえてくれます</strong>」がじゅつごだよ！" },
+            { s: "<ruby>星<rt>ほし</rt></ruby>が", p: "<ruby>見<rt>み</rt></ruby>えました。", sent: "キャンプに いった <ruby>夜<rt>よる</rt></ruby> テントの そとに <ruby>出<rt>で</rt></ruby>ると <ruby>空<rt>そら</rt></ruby>いっぱいに <ruby>星<rt>ほし</rt></ruby>が きれいに <ruby>見<rt>み</rt></ruby>えました。", w: ["テントの そとに", "<ruby>空<rt>そら</rt></ruby>いっぱいに", "きれいに"], exp: "しゅごは「<strong><ruby>星<rt>ほし</rt></ruby>が</strong>」、じゅつごは「<strong><ruby>見<rt>み</rt></ruby>えました</strong>」だよ！" },
+            { s: "わたしは", p: "<ruby>思<rt>おも</rt></ruby>いました。", sent: "おしろの 20かいまで ぜんぶの もんだいを クリアできたとき わたしは ほんとうに すごいと <ruby>思<rt>おも</rt></ruby>いました。", w: ["おしろの", "もんだいを", "ほんとうに"], exp: "しゅごは「<strong>わたしは</strong>」、じゅつごは「<strong><ruby>思<rt>おも</rt></ruby>いました</strong>」だよ！" },
+
+            { s: "<ruby>雪<rt>ゆき</rt></ruby>が", p: "ふりはじめました。", sent: "<ruby>朝<rt>あさ</rt></ruby> おきて <ruby>窓<rt>まど</rt></ruby>の カーテンを あけると そとは もう まっしろな <ruby>雪<rt>ゆき</rt></ruby>が ふりはじめました。", w: ["カーテンを", "そとは", "まっしろな"], exp: "しゅごは「<strong><ruby>雪<rt>ゆき</rt></ruby>が</strong>」、じゅつごは「<strong>ふりはじめました</strong>」だよ！" },
+            { s: "<ruby>兄<rt>あに</rt></ruby>が", p: "おしえてくれました。", sent: "わからない 算数の もんだいを わかるまで なんども くりかえし <ruby>兄<rt>あに</rt></ruby>が やさしく おしえてくれました。", w: ["算数の もんだいを", "なんども", "やさしく"], exp: "しゅごは「<strong><ruby>兄<rt>あに</rt></ruby>が</strong>」、じゅつごは「<strong>おしえてくれました</strong>」だよ！" },
+            { s: "<ruby>魚<rt>さかな</rt></ruby>が", p: "はねました。", sent: "<ruby>夕方<rt>ゆうがた</rt></ruby>の <ruby>海<rt>うみ</rt></ruby>で <ruby>太陽<rt>たいよう</rt></ruby>の ひかりを あびて <ruby>銀色<rt>ぎんいろ</rt></ruby>の <ruby>魚<rt>さかな</rt></ruby>が 水面の うえに はねました。", w: ["<ruby>太陽<rt>たいよう</rt></ruby>の ひかりを", "<ruby>銀色<rt>ぎんいろ</rt></ruby>の", "水面の うえに"], exp: "しゅごは「<strong><ruby>魚<rt>さかな</rt></ruby>が</strong>」、じゅつごは「<strong>はねました</strong>」だよ！" },
+            { s: "わたしは", p: "<ruby>書<rt>か</rt></ruby>きました。", sent: "いつも おせわに なっている おばあちゃんに ありがとうの 気持ちを こめて わたしは <ruby>手紙<rt>てがみ</rt></ruby>を <ruby>書<rt>か</rt></ruby>きました。", w: ["おばあちゃんに", "気持ちを こめて", "<ruby>手紙<rt>てがみ</rt></ruby>を"], exp: "「だれは 書いた？」とみると「<strong>わたしは</strong>」がしゅご、「<strong><ruby>書<rt>か</rt></ruby>きました</strong>」がじゅつごだよ！" },
+            { s: "<ruby>雲<rt>くも</rt></ruby>が", p: "ながれていきます。", sent: "<ruby>秋<rt>あき</rt></ruby>の 高く すみきった <ruby>青空<rt>あおぞら</rt></ruby>の むこうへ <ruby>白<rt>しろ</rt></ruby>い <ruby>雲<rt>くも</rt></ruby>が ゆっくり ながれていきます。", w: ["<ruby>青空<rt>あおぞら</rt></ruby>の むこうへ", "<ruby>白<rt>しろ</rt></ruby>い", "ゆっくり"], exp: "しゅごは「<strong><ruby>雲<rt>くも</rt></ruby>が</strong>」、じゅつごは「<strong>ながれていきます</strong>」だよ！" },
+            { s: "<ruby>妹<rt>いもうと</rt></ruby>が", p: "よろこびました。", sent: "わたしが <ruby>折<rt>お</rt></ruby>り紙で つくった かわいい うさぎを プレゼントすると <ruby>妹<rt>いもうと</rt></ruby>が とても よろこびました。", w: ["わたしが", "うさぎを", "とても"], exp: "「わたしが」ではなく、よろこんだのは「<strong><ruby>妹<rt>いもうと</rt></ruby>が</strong>」！これが しゅごだよ！" },
+            { s: "<ruby>電車<rt>でんしゃ</rt></ruby>が", p: "とまりました。", sent: "たくさんの おきゃくさんを のせた <ruby>朝<rt>あさ</rt></ruby>の <ruby>電車<rt>でんしゃ</rt></ruby>が ようやく <ruby>駅<rt>えき</rt></ruby>の ホームに とまりました。", w: ["おきゃくさんを", "<ruby>朝<rt>あさ</rt></ruby>の", "<ruby>駅<rt>えき</rt></ruby>の ホームに"], exp: "しゅごは「<strong><ruby>電車<rt>でんしゃ</rt></ruby>が</strong>」、じゅつごは「<strong>とまりました</strong>」だよ！" },
+            { s: "<ruby>葉<rt>は</rt></ruby>が", p: "おちてきます。", sent: "つめたい <ruby>風<rt>かぜ</rt></ruby>が ふくたびに <ruby>公園<rt>こうえん</rt></ruby>の <ruby>大<rt>おお</rt></ruby>きな <ruby>木<rt>き</rt></ruby>から <ruby>赤<rt>あか</rt></ruby>い <ruby>葉<rt>は</rt></ruby>が ひらひら おちてきます。", w: ["<ruby>風<rt>かぜ</rt></ruby>が", "<ruby>大<rt>おお</rt></ruby>きな <ruby>木<rt>き</rt></ruby>から", "<ruby>赤<rt>あか</rt></ruby>い"], exp: "「<ruby>風<rt>かぜ</rt></ruby>が」ではなく、おちてくるのは「<strong><ruby>葉<rt>は</rt></ruby>が</strong>」！これが しゅごだよ！" },
+            { s: "カレーは", p: "ごちそうです。", sent: "<ruby>家族<rt>かぞく</rt></ruby> みんなで 野菜を きって つくった 特別な カレーは どんな 料理よりも ごちそうです。", w: ["<ruby>家族<rt>かぞく</rt></ruby> みんなで", "野菜を きって", "特別な"], exp: "しゅごは「<strong>カレーは</strong>」、じゅつごは「<strong>ごちそうです</strong>」だよ！" },
+            { s: "わたしは", p: "マスターです。", sent: "どんなに 長い ぶんの しゅごと じゅつごも 見つけられる わたしは もう しゅご・じゅつご マスターです。", w: ["どんなに 長い", "しゅごと じゅつごも", "見つけられる"], exp: "しゅごは「<strong>わたしは</strong>」、じゅつごは「<strong>マスターです</strong>」だよ！" },
+
+            { s: "ぼくは", p: "がまんしました。", sent: "じてんしゃの れんしゅうで なんども ころんで ひざを すりむいたけれど ぼくは なみだを がまんしました。", w: ["じてんしゃの", "ひざを", "なみだを"], exp: "しゅごは「<strong>ぼくは</strong>」、じゅつごは「<strong>がまんしました</strong>」だよ！" },
+            { s: "くもが", p: "はれました。", sent: "<ruby>朝<rt>あさ</rt></ruby>のうちは どんよりと くもっていた <ruby>空<rt>そら</rt></ruby>の くもが おひるに なると すっかり はれました。", w: ["<ruby>朝<rt>あさ</rt></ruby>のうちは", "<ruby>空<rt>そら</rt></ruby>の", "すっかり"], exp: "しゅごは「<strong>くもが</strong>」、じゅつごは「<strong>はれました</strong>」だよ！" },
+            { s: "ほんは", p: "おもかったです。", sent: "<ruby>図書館<rt>としょかん</rt></ruby>で かりた <ruby>恐竜<rt>きょうりゅう</rt></ruby>や うちゅうの ことが かいてある ぶあつい ほんは とても おもかったです。", w: ["<ruby>図書館<rt>としょかん</rt></ruby>で", "うちゅうの ことが", "ぶあつい"], exp: "しゅごは「<strong>ほんは</strong>」、じゅつごは「<strong>おもかったです</strong>」だよ！" },
+            { s: "かえるが", p: "とびこみました。", sent: "<ruby>足音<rt>あしおと</rt></ruby>に びっくりした <ruby>草<rt>くさ</rt></ruby>むらの <ruby>小<rt>ちい</rt></ruby>さな かえるが ぽちゃんと いけの <ruby>中<rt>なか</rt></ruby>へ とびこみました。", w: ["<ruby>足音<rt>あしおと</rt></ruby>に", "<ruby>草<rt>くさ</rt></ruby>むらの", "いけの <ruby>中<rt>なか</rt></ruby>へ"], exp: "しゅごは「<strong>かえるが</strong>」、じゅつごは「<strong>とびこみました</strong>」だよ！" },
+            { s: "おばあちゃんは", p: "わらいました。", sent: "わたしが さいしょに つくった いびつな かたちの おにぎりを みて おばあちゃんは やさしく わらいました。", w: ["わたしが", "おにぎりを みて", "やさしく"], exp: "「わたしが」ではなく、わらったのは「<strong>おばあちゃんは</strong>」！これが しゅごだよ！" },
+            { s: "ふねが", p: "みえました。", sent: "<ruby>展望台<rt>てんぼうだい</rt></ruby>から ぼうえんきょうを のぞくと とおくの <ruby>水平線<rt>すいへいせん</rt></ruby>に <ruby>白<rt>しろ</rt></ruby>い ふねが ちいさく みえました。", w: ["ぼうえんきょうを", "とおくの", "ちいさく"], exp: "しゅごは「<strong>ふねが</strong>」、じゅつごは「<strong>みえました</strong>」だよ！" },
+            { s: "わたしは", p: "きめました。", sent: "<ruby>来年<rt>らいねん</rt></ruby> <ruby>三年生<rt>さんねんせい</rt></ruby>に なったら まいにち 漢字の れんしゅうを すると わたしは こころに きめました。", w: ["<ruby>来年<rt>らいねん</rt></ruby>", "漢字の れんしゅうを", "こころに"], exp: "しゅごは「<strong>わたしは</strong>」、じゅつごは「<strong>きめました</strong>」だよ！" },
+            { s: "はなが", p: "ひらきました。", sent: "<ruby>昨日<rt>きのう</rt></ruby>まで かたい つぼみだった べランダの あさがおの はなが <ruby>今朝<rt>けさ</rt></ruby> きれいに ひらきました。", w: ["つぼみだった", "あさがおの", "きれいに"], exp: "しゅごは「<strong>はなが</strong>」、じゅつごは「<strong>ひらきました</strong>」だよ！" },
+            { s: "でんしゃは", p: "はしります。", sent: "<ruby>山<rt>やま</rt></ruby>の トンネルを ぬけて ながい 鉄橋の うえを でんしゃは すがすがしく はしります。", w: ["トンネルを ぬけて", "ながい 鉄橋の うえを", "すがすがしく"], exp: "しゅごは「<strong>でんしゃは</strong>」、じゅつごは「<strong>はしります</strong>」だよ！" },
+            { s: "ともだちは", p: "たすけてくれました。", sent: "ろうかで ころんで 教科書を ばらまいてしまった わたしを ともだちは すぐに たすけてくれました。", w: ["教科書を", "わたしを", "すぐに"], exp: "しゅごは「<strong>ともだちは</strong>」、じゅつごは「<strong>たすけてくれました</strong>」だよ！" },
+
+            { s: "ほしが", p: "ながれました。", sent: "<ruby>夜<rt>よる</rt></ruby>おそくまで そらを みあげて まっていると ひとつだけ あかるい ほしが すっと ながれました。", w: ["そらを みあげて", "ひとつだけ", "すっと"], exp: "しゅごは「<strong>ほしが</strong>」、じゅつごは「<strong>ながれました</strong>」だよ！" },
+            { s: "おとうとは", p: "よろこびました。", sent: "<ruby>誕生日<rt>たんじょうび</rt></ruby>の プレゼントに ほしかった 恐竜の おもちゃを もらって おとうとは おおいに よろこびました。", w: ["プレゼントに", "おもちゃを もらって", "おおいに"], exp: "しゅごは「<strong>おとうとは</strong>」、じゅつごは「<strong>よろこびました</strong>」だよ！" },
+            { s: "かぜは", p: "すずしかったです。", sent: "<ruby>夕方<rt>ゆうがた</rt></ruby>に なって 海の ほうから ふいてくる かぜは あつい <ruby>夏<rt>なつ</rt></ruby>の 日でも すずしかったです。", w: ["海の ほうから", "ふいてくる", "<ruby>夏<rt>なつ</rt></ruby>の 日でも"], exp: "しゅごは「<strong>かぜは</strong>」、じゅつごは「<strong>すずしかったです</strong>」だよ！" },
+            { s: "わたしは", p: "なりました。", sent: "おしろの 1かいから 20かいまで たくさんの ぶんを よんで わたしは ことばが だいすきに なりました。", w: ["おしろの", "たくさんの ぶんを", "ことばが"], exp: "しゅごは「<strong>わたしは</strong>」、じゅつごは「<strong>なりました</strong>」だよ！" },
+            { s: "うさぎが", p: "みみをたてました。", sent: "くさむらの おくから かさかさと おとが きこえると しろい うさぎが ぴんと みみをたてました。", w: ["おとが", "しろい", "ぴんと"], exp: "「おとが」ではなく、みみをたてたのは「<strong>うさぎが</strong>」！これが しゅごだよ！" },
+            { s: "せんせいは", p: "わらいました。", sent: "わたしが まちがえて ゆかいな こたえを いったとき クラスの みんなと せんせいは たのしく わらいました。", w: ["わたしが", "こたえを いったとき", "たのしく"], exp: "「わたしが」ではなく、わらったのは「<strong>せんせいは</strong>」！これが しゅごだよ！" },
+            { s: "たいようが", p: "のぼりました。", sent: "まっくらだった 東の そらが あかるく そまって まるい たいようが ゆっくりと のぼりました。", w: ["東の そらが", "まるい", "ゆっくりと"], exp: "「そらが」ではなく、のぼったのは「<strong>たいようが</strong>」！これが しゅごだよ！" },
+            { s: "ぼくは", p: "たべました。", sent: "おかあさんが あさ 早く おきて つくってくれた おべんとうを ぼくは ひとつぶも のこさず たべました。", w: ["おかあさんが", "おべんとうを", "ひとつぶも のこさず"], exp: "「おかあさんが」ではなく、たべたのは「<strong>ぼくは</strong>」！これが しゅごだよ！" },
+            { s: "つきは", p: "かがやいていました。", sent: "くもひとつ ない 秋の よぞらに うかぶ まんまるの つきは ぎんいろに かがやいていました。", w: ["秋の よぞらに", "まんまるの", "ぎんいろに"], exp: "しゅごは「<strong>つきは</strong>」、じゅつごは「<strong>かがやいていました</strong>」だよ！" },
+            { s: "きみは", p: "マスターだ。", sent: "さいごの 20かいの さいごの もんだいまで ぜんぶ といた きみは ほんとうの しゅごじゅつご マスターだ。", w: ["さいごの", "ぜんぶ といた", "ほんとうの"], exp: "200もん せいは おめでとう！！しゅごは「<strong>きみは</strong>」、じゅつごは「<strong>マスターだ</strong>」だよ！" }
         ];
 
-        // 20階分のバリエーション豊かな問題リスト
-        const extraBank = [
-            { s: "<ruby>先生<rt>せんせい</rt></ruby>が", p: "<ruby>話<rt>はな</rt></ruby>します。", sent: "<ruby>教室<rt>きょうしつ</rt></ruby>で <ruby>先生<rt>せんせい</rt></ruby>が やさしく <ruby>話<rt>はな</rt></ruby>します。", w: ["<ruby>教室<rt>きょうしつ</rt></ruby>で", "やさしく", "<ruby>教室<rt>きょうしつ</rt></ruby>で <ruby>先生<rt>せんせい</rt></ruby>が"], exp: "「だれが？」にあたる「<strong><ruby>先生<rt>せんせい</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>話<rt>はな</rt></ruby>します</strong>」がじゅつごだよ！" },
-            { s: "ねこが", p: "ねています。", sent: "ひなたで ねこが 気持ちよさそうに ねています。", w: ["ひなたで", "気持ちよさそうに", "ひなたで ねこが"], exp: "「なにが？」にあたる「<strong>ねこが</strong>」がしゅご、「どうしている？」にあたる「<strong>ねています</strong>」がじゅつごだよ！" },
-            { s: "<ruby>風<rt>かぜ</rt></ruby>が", p: "ふきます。", sent: "<ruby>秋<rt>あき</rt></ruby>の つめたい <ruby>風<rt>かぜ</rt></ruby>が ふきます。", w: ["<ruby>秋<rt>あき</rt></ruby>の", "つめたい", "<ruby>秋<rt>あき</rt></ruby>の <ruby>風<rt>かぜ</rt></ruby>が"], exp: "「なにが？」にあたる「<strong><ruby>風<rt>かぜ</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong>ふきます</strong>」がじゅつごだよ！" },
-            { s: "<ruby>母<rt>はは</rt></ruby>が", p: "<ruby>作<rt>つく</rt></ruby>りました。", sent: "<ruby>昨日<rt>きのう</rt></ruby> <ruby>母<rt>はは</rt></ruby>が おいしい カレーを <ruby>作<rt>つく</rt></ruby>りました。", w: ["<ruby>昨日<rt>きのう</rt></ruby>", "おいしい", "カレーを"], exp: "「だれが？」にあたる「<strong><ruby>母<rt>はは</rt></ruby>が</strong>」がしゅご、「どうした？」にあたる「<strong><ruby>作<rt>つく</rt></ruby>りました</strong>」がじゅつごだよ！" },
-            { s: "<ruby>星<rt>ほし</rt></ruby>が", p: "<ruby>光<rt>ひか</rt></ruby>っています。", sent: "<ruby>夜<rt>よる</rt></ruby>の <ruby>空<rt>そら</rt></ruby>に <ruby>星<rt>ほし</rt></ruby>が たくさん <ruby>光<rt>ひか</rt></ruby>っています。", w: ["<ruby>夜<rt>よる</rt></ruby>の", "<ruby>空<rt>そら</rt></ruby>に", "たくさん"], exp: "「なにが？」にあたる「<strong><ruby>星<rt>ほし</rt></ruby>が</strong>」がしゅご、「どうしている？」にあたる「<strong><ruby>光<rt>ひか</rt></ruby>っています</strong>」がじゅつごだよ！" },
-            { s: "<ruby>雨<rt>あめ</rt></ruby>が", p: "ふっています。", sent: "<ruby>朝<rt>あさ</rt></ruby>から つよい <ruby>雨<rt>あめ</rt></ruby>が ふっています。", w: ["<ruby>朝<rt>あさ</rt></ruby>から", "つよい", "<ruby>朝<rt>あさ</rt></ruby>から つよい"], exp: "「なにが？」にあたる「<strong><ruby>雨<rt>あめ</rt></ruby>が</strong>」がしゅご、「どうしている？」にあたる「<strong>ふっています</strong>」がじゅつごだよ！" },
-            { s: "<ruby>妹<rt>いもうと</rt></ruby>は", p: "<ruby>一年生<rt>いちねんせい</rt></ruby>です。", sent: "わたしの <ruby>妹<rt>いもうと</rt></ruby>は <ruby>元気<rt>げんき</rt></ruby>な <ruby>一年生<rt>いちねんせい</rt></ruby>です。", w: ["わたしの", "<ruby>元気<rt>げんき</rt></ruby>な", "わたしの <ruby>妹<rt>いもうと</rt></ruby>は"], exp: "「だれは？」にあたる「<strong><ruby>妹<rt>いもうと</rt></ruby>は</strong>」がしゅご、「なんだ？」にあたる「<strong><ruby>一年生<rt>いちねんせい</rt></ruby>です</strong>」がじゅつごだよ！" },
-            { s: "<ruby>山<rt>やま</rt></ruby>が", p: "<ruby>見<rt>み</rt></ruby>えます。", sent: "<ruby>遠<rt>とお</rt></ruby>くに <ruby>高<rt>たか</rt></ruby>い <ruby>山<rt>やま</rt></ruby>が <ruby>見<rt>み</rt></ruby>えます。", w: ["<ruby>遠<rt>とお</rt></ruby>くに", "<ruby>高<rt>たか</rt></ruby>い", "<ruby>高<rt>たか</rt></ruby>い <ruby>山<rt>やま</rt></ruby>が"], exp: "「なにが？」にあたる「<strong><ruby>山<rt>やま</rt></ruby>が</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>見<rt>み</rt></ruby>えます</strong>」がじゅつごだよ！" },
-            { s: "<ruby>本<rt>ほん</rt></ruby>を", p: "<ruby>読<rt>よ</rt></ruby>みます。", sent: "<ruby>兄<rt>あに</rt></ruby>は <ruby>図書室<rt>としょしつ</rt></ruby>で <ruby>本<rt>ほん</rt></ruby>を <ruby>読<rt>よ</rt></ruby>みます。", overrideS: "<ruby>兄<rt>あに</rt></ruby>は", w: ["<ruby>図書室<rt>としょしつ</rt></ruby>で", "<ruby>本<rt>ほん</rt></ruby>を", "<ruby>図書室<rt>としょしつ</rt></ruby>で <ruby>本<rt>ほん</rt></ruby>を"], exp: "「だれは？」にあたる「<strong><ruby>兄<rt>あに</rt></ruby>は</strong>」がしゅご、「どうする？」にあたる「<strong><ruby>読<rt>よ</rt></ruby>みます</strong>」がじゅつごだよ！" },
-            { s: "カレーは", p: "おいしいです。", sent: "<ruby>母<rt>はは</rt></ruby>が <ruby>作<rt>つく</rt></ruby>った カレーは とても おいしいです。", w: ["<ruby>母<rt>はは</rt></ruby>が", "<ruby>作<rt>つく</rt></ruby>った", "とても"], exp: "ひっかけちゅうい！「なにが おいしいの？」と考えると「<strong>カレーは</strong>」がしゅご、「<strong>おいしいです</strong>」がじゅつごだよ！" },
-            { s: "<ruby>雪<rt>ゆき</rt></ruby>が", p: "ふりました。", sent: "<ruby>冬<rt>ふゆ</rt></ruby>の <ruby>朝<rt>あさ</rt></ruby>に <ruby>白<rt>しろ</rt></ruby>い <ruby>雪<rt>ゆき</rt></ruby>が ふりました。", w: ["<ruby>冬<rt>ふゆ</rt></ruby>の", "<ruby>朝<rt>あさ</rt></ruby>に", "<ruby>白<rt>しろ</rt></ruby>い"], exp: "「なにが？」にあたる「<strong><ruby>雪<rt>ゆき</rt></ruby>が</strong>」がしゅご、「どうした？」にあたる「<strong>ふりました</strong>」がじゅつごだよ！" },
-            { s: "<ruby>父<rt>ちち</rt></ruby>は", p: "<ruby>会社員<rt>かいしゃいん</rt></ruby>です。", sent: "わたしの <ruby>父<rt>ちち</rt></ruby>は やさしい <ruby>会社員<rt>かいしゃいん</rt></ruby>です。", w: ["わたしの", "やさしい", "わたしの <ruby>父<rt>ちち</rt></ruby>は"], exp: "「だれは？」にあたる「<strong><ruby>父<rt>ちち</rt></ruby>は</strong>」がしゅご、「なんだ？」にあたる「<strong><ruby>会社員<rt>かいしゃいん</rt></ruby>です</strong>」がじゅつごだよ！" },
-            { s: "りんごは", p: "<ruby>赤<rt>あか</rt></ruby>いです。", sent: "この りんごは とても <ruby>赤<rt>あか</rt></ruby>いです。", w: ["この", "とても", "この りんごは"], exp: "「なにが？」にあたる「<strong>りんごは</strong>」がしゅご、「どんなだ？」にあたる「<strong><ruby>赤<rt>あか</rt></ruby>いです</strong>」がじゅつごだよ！" },
-            { s: "<ruby>木<rt>き</rt></ruby>が", p: "<ruby>立<rt>た</rt></ruby>っています。", sent: "<ruby>校庭<rt>こうてい</rt></ruby>に <ruby>大<rt>おお</rt></ruby>きな <ruby>木<rt>き</rt></ruby>が <ruby>立<rt>た</rt></ruby>っています。", w: ["<ruby>校庭<rt>こうてい</rt></ruby>に", "<ruby>大<rt>おお</rt></ruby>きな", "<ruby>大<rt>おお</rt></ruby>きな <ruby>木<rt>き</rt></ruby>が"], exp: "「なにが？」にあたる「<strong><ruby>木<rt>き</rt></ruby>が</strong>」がしゅご、「どうしている？」にあたる「<strong><ruby>立<rt>た</rt></ruby>っています</strong>」がじゅつごだよ！" },
-            { s: "ゆめは", p: "なることです。", sent: "わたしの ゆめは おいしゃさんに なることです。", w: ["わたしの", "おいしゃさんに", "わたしの ゆめは"], exp: "「なにが？」にあたる「<strong>ゆめは</strong>」がしゅご、「なんだ？」にあたる「<strong>なることです</strong>」がじゅつごだよ！" }
-        ];
-
-        // 全20階×10問＝200問を自動構築
+        // 全20階×10問＝完全異なる200問を構築（どの階でも1問も被らない！）
         const allStagesData = Array.from({ length: 20 }, (_, floorIdx) => {
             const floorNum = floorIdx + 1;
-            const pool = [...baseTemplates, ...extraBank];
+            const startIdx = floorIdx * 10;
+
             return Array.from({ length: 10 }, (__, qIdx) => {
-                const item = pool[(floorIdx * 3 + qIdx) % pool.length];
-                const subj = item.overrideS || item.s;
+                const item = unique200Raw[startIdx + qIdx];
+                const subj = item.s;
                 const pred = item.p;
-                // 階が上がるほど「述語」を聞く問題やひっかけの割合を増やす
-                const askSubject = (floorNum <= 5) ? (qIdx % 3 !== 2) : (qIdx % 2 === 0);
+
+                // 階が上がるほど「述語」を聞く問題もバランスよく出題
+                const askSubject = (floorNum <= 4) ? (qIdx % 3 !== 2) : ((qIdx + floorNum) % 2 === 0);
                 const correctText = askSubject ? subj : pred;
                 const distractors = askSubject
-                    ? [pred, item.wrong ? item.wrong[0] : item.w[0], item.wrong ? item.wrong[1] : item.w[1]]
-                    : [subj, item.wrong ? item.wrong[0] : item.w[0], item.wrong ? item.wrong[2] : item.w[2]];
+                    ? [pred, item.w[0], item.w[1]]
+                    : [subj, item.w[0], item.w[2]];
 
                 // 重複排除して4択作成
                 const uniqueChoices = [
@@ -461,7 +608,7 @@
                     uniqueChoices.push({ textHtml: "とても", isCorrect: false });
                 }
 
-                // 決定論的シャッフル（問題ごとに位置が変わるように）
+                // 決定論的シャッフル
                 const shift = (floorIdx + qIdx) % 4;
                 const rotated = uniqueChoices.slice(shift).concat(uniqueChoices.slice(0, shift));
 
@@ -481,13 +628,16 @@
         // ==========================================
         let appState = {
             currentFloor: 1,       // 現在挑戦できる一番上の階（1〜20）
-            clearedFloors: [],     // 10問全問正解でクリアした階の配列 [1, 2, ...]
+            clearedFloors: [],     // クリアした階の配列 [1, 2, ...]
             bestScores: {}         // 各階の最高正解数 { "1": 10, "2": 8, ... }
         };
 
-        let activeFloor = 1;       // 今プレイ中の階
-        let currentIndex = 0;      // 現在の問題番号 (0〜9)
-        let score = 0;             // 現在の階の正解数
+        let activeFloor = 1;           // 今プレイ中の階
+        let currentQuizQueue = [];     // 現在解いている問題リスト（最初は10問、復習時は間違えた問題のみ）
+        let currentIndex = 0;          // 現在の問題番号 (0〜currentQuizQueue.length-1)
+        let wrongQuestionsInRound = []; // このラウンドで間違えた問題
+        let totalCorrectInFloor = 0;   // この階で正解した累計数（最大10）
+        let isReviewRound = false;     // 間違えた問題の復習ラウンド中かどうか
         let isAnswered = false;
         let soundEnabled = true;
 
@@ -776,11 +926,12 @@
         function startFloor(floorNum) {
             playSound('start');
             activeFloor = floorNum;
+            currentQuizQueue = [...allStagesData[activeFloor - 1]];
             currentIndex = 0;
-            score = 0;
+            wrongQuestionsInRound = [];
+            totalCorrectInFloor = 0;
+            isReviewRound = false;
             isAnswered = false;
-
-            const floorQuestions = allStagesData[activeFloor - 1];
 
             // 画面切り替え
             document.getElementById('start-screen').classList.add('hidden');
@@ -790,7 +941,7 @@
 
             // ヘッダー＆難易度表示更新
             document.getElementById('header-floor-num').textContent = activeFloor;
-            document.getElementById('total-questions').textContent = floorQuestions.length;
+            document.getElementById('total-questions').textContent = currentQuizQueue.length;
             document.getElementById('stage-title-badge').textContent = stageNames[activeFloor - 1];
 
             // 階に応じた難易度星表示（1〜5段階）
@@ -799,6 +950,28 @@
 
             updateStars();
             renderSugoroku(0, false);
+            renderQuestion();
+        }
+
+        // 間違えた問題だけの復習ラウンドを開始する
+        function startReviewRound() {
+            playSound('start');
+            currentQuizQueue = [...wrongQuestionsInRound];
+            wrongQuestionsInRound = [];
+            currentIndex = 0;
+            isReviewRound = true;
+            isAnswered = false;
+
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('game-header').classList.remove('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+
+            document.getElementById('header-floor-num').textContent = activeFloor;
+            document.getElementById('total-questions').textContent = currentQuizQueue.length;
+            document.getElementById('stage-title-badge').textContent = `${activeFloor}かい：ふくしゅう タイム！`;
+
+            updateStars();
+            renderSugoroku(totalCorrectInFloor, false);
             renderQuestion();
         }
 
@@ -814,12 +987,16 @@
         function renderSugoroku(correctCountSoFar, animateJump = false) {
             const track = document.getElementById('sugoroku-track');
             const remainingEl = document.getElementById('remaining-steps');
+            const modeLabel = document.getElementById('sugoroku-mode-label');
             if (!track) return;
 
             const total = 10;
             const remaining = Math.max(0, total - correctCountSoFar);
             if (remainingEl) {
                 remainingEl.textContent = remaining;
+            }
+            if (modeLabel) {
+                modeLabel.textContent = isReviewRound ? '🔄 ふくしゅう中' : '🚩 スタート';
             }
 
             track.innerHTML = '';
@@ -879,7 +1056,7 @@
             container.innerHTML = '';
             for (let i = 0; i < 10; i++) {
                 const star = document.createElement('span');
-                if (i < score) {
+                if (i < totalCorrectInFloor) {
                     star.textContent = '⭐';
                     star.className = 'animate-pop-in';
                 } else {
@@ -892,10 +1069,10 @@
 
         function renderQuestion() {
             isAnswered = false;
-            const floorQuestions = allStagesData[activeFloor - 1];
-            const currentQuiz = floorQuestions[currentIndex];
+            const currentQuiz = currentQuizQueue[currentIndex];
 
             document.getElementById('question-number').textContent = currentIndex + 1;
+            document.getElementById('total-questions').textContent = currentQuizQueue.length;
 
             const expBox = document.getElementById('explanation-box');
             expBox.classList.add('hidden');
@@ -905,11 +1082,11 @@
 
             if (currentQuiz.targetType === 'subject') {
                 badge.className = 'inline-block px-5 py-1.5 rounded-full bg-rose-500 text-white font-black text-base sm:text-lg shadow-sm mb-2';
-                badge.innerHTML = 'しゅごを さがそう！';
+                badge.innerHTML = isReviewRound ? '🔄 ふくしゅう：しゅごを さがそう！' : 'しゅごを さがそう！';
                 instruction.innerHTML = 'この ぶんの「<span class="text-rose-600 underline decoration-4">しゅご（だれが・なにが）</span>」は どれかな？';
             } else {
                 badge.className = 'inline-block px-5 py-1.5 rounded-full bg-blue-500 text-white font-black text-base sm:text-lg shadow-sm mb-2';
-                badge.innerHTML = 'じゅつごを さがそう！';
+                badge.innerHTML = isReviewRound ? '🔄 ふくしゅう：じゅつごを さがそう！' : 'じゅつごを さがそう！';
                 instruction.innerHTML = 'この ぶんの「<span class="text-blue-600 underline decoration-4">じゅつご（どうする・どんなだ）</span>」は どれかな？';
             }
 
@@ -931,8 +1108,7 @@
             if (isAnswered) return;
             isAnswered = true;
 
-            const floorQuestions = allStagesData[activeFloor - 1];
-            const currentQuiz = floorQuestions[currentIndex];
+            const currentQuiz = currentQuizQueue[currentIndex];
             const selectedChoice = currentQuiz.choices[selectedIndex];
             const allButtons = document.querySelectorAll('#choices-container button');
 
@@ -961,12 +1137,12 @@
             expBox.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-300', 'bg-orange-50', 'border-orange-300');
 
             if (selectedChoice.isCorrect) {
-                score++;
+                totalCorrectInFloor++;
                 updateStars();
                 playSound('correct');
 
                 // 正解した数だけすごろくのマスを1つ進める！
-                renderSugoroku(score, true);
+                renderSugoroku(totalCorrectInFloor, true);
 
                 expBox.classList.add('bg-emerald-50', 'border-emerald-400');
                 resultIcon.textContent = '🎉';
@@ -978,11 +1154,13 @@
                     confetti({ particleCount: 40, spread: 55, origin: { y: 0.7 } });
                 }
             } else {
+                // 間違えた問題を復習リストに追加
+                wrongQuestionsInRound.push(currentQuiz);
                 playSound('wrong');
 
                 expBox.classList.add('bg-orange-50', 'border-orange-300');
                 resultIcon.textContent = '💡';
-                resultTitle.textContent = 'おしい！つぎは できるよ！';
+                resultTitle.textContent = 'おしい！あとで ふくしゅう しよう！';
                 resultTitle.className = 'text-xl sm:text-3xl font-black text-orange-600';
                 resultSubtitle.textContent = 'せいかいを いっしょに かくにんしよう！';
             }
@@ -1005,8 +1183,8 @@
             document.getElementById('explanation-text').innerHTML = currentQuiz.explanation;
 
             const nextBtn = document.getElementById('next-btn');
-            if (currentIndex === 9) {
-                nextBtn.textContent = `${activeFloor}かいの けっかを みる！ 🏆`;
+            if (currentIndex === currentQuizQueue.length - 1) {
+                nextBtn.textContent = isReviewRound ? 'ふくしゅうの けっかを みる！ 🏆' : `${activeFloor}かいの けっかを みる！ 🏆`;
             } else {
                 nextBtn.textContent = 'つぎの もんだいへ ➔';
             }
@@ -1020,7 +1198,7 @@
             playSound('next');
             currentIndex++;
 
-            if (currentIndex < 10) {
+            if (currentIndex < currentQuizQueue.length) {
                 renderQuestion();
             } else {
                 showFloorResult();
@@ -1028,21 +1206,25 @@
         }
 
         // ==========================================
-        // 6. 10問終了時のクリア判定と全20階制覇演出
+        // 6. ラウンド終了時の判定（全問正解 or 間違えた問題だけ復習）
         // ==========================================
         function showFloorResult() {
             document.getElementById('quiz-screen').classList.add('hidden');
             document.getElementById('game-header').classList.add('hidden');
             document.getElementById('result-screen').classList.remove('hidden');
 
-            // 最高記録を更新
-            const prevBest = appState.bestScores[activeFloor] || 0;
-            if (score > prevBest) {
-                appState.bestScores[activeFloor] = score;
+            // 初回10問終了時のスコアを最高記録として反映
+            if (!isReviewRound) {
+                const prevBest = appState.bestScores[activeFloor] || 0;
+                if (totalCorrectInFloor > prevBest) {
+                    appState.bestScores[activeFloor] = totalCorrectInFloor;
+                }
             }
 
-            document.getElementById('result-floor-heading').textContent = `${activeFloor}かい ちょうせん けっか！`;
-            document.getElementById('final-score').textContent = score;
+            document.getElementById('result-floor-heading').textContent = isReviewRound
+                ? `${activeFloor}かい ふくしゅう けっか！`
+                : `${activeFloor}かい ちょうせん けっか！`;
+            document.getElementById('final-score').textContent = totalCorrectInFloor;
 
             const finalMsg = document.getElementById('final-message');
             const trophy = document.getElementById('result-trophy');
@@ -1051,9 +1233,10 @@
 
             grandBanner.classList.add('hidden');
 
-            // 10問すべて正解で次の階へ進める！
-            if (score === 10) {
+            // 10問すべて正解（復習で全問解き直して正解した場合も含む）で次の階へ進める！
+            if (totalCorrectInFloor === 10 && wrongQuestionsInRound.length === 0) {
                 playSound('fanfare');
+                appState.bestScores[activeFloor] = 10;
 
                 if (!appState.clearedFloors.includes(activeFloor)) {
                     appState.clearedFloors.push(activeFloor);
@@ -1077,7 +1260,9 @@
                     }
                 } else if (activeFloor < 20) {
                     trophy.textContent = '🪜';
-                    finalMsg.textContent = `やったね！10もん せいかいで ${activeFloor + 1}かいへ のぼれるよ！`;
+                    finalMsg.textContent = isReviewRound
+                        ? `ふくしゅう だいせいこう！10もん ぜんぶ せいかいで ${activeFloor + 1}かいへ のぼれるよ！`
+                        : `やったね！10もん せいかいで ${activeFloor + 1}かいへ のぼれるよ！`;
                     primaryBtn.textContent = `つぎの ${activeFloor + 1}かいへ すすむ！ 🚀`;
                     primaryBtn.dataset.action = 'nextFloor';
 
@@ -1092,12 +1277,13 @@
                     primaryBtn.dataset.action = 'castle';
                 }
             } else {
-                // 10問未満の場合は同じ階に再挑戦
+                // 間違えた問題がある場合は、間違えた問題だけを解き直すボタンを表示！
+                const wrongCount = wrongQuestionsInRound.length;
                 playSound('wrong');
-                trophy.textContent = '💪';
-                finalMsg.textContent = `あと ${10 - score}もん せいかいで つぎの かいへ すすめるよ！もういちど がんばろう！`;
-                primaryBtn.textContent = `もういちど ${activeFloor}かいに ちょうせん！ 🔄`;
-                primaryBtn.dataset.action = 'retryFloor';
+                trophy.textContent = '📝';
+                finalMsg.textContent = `まちがえた ${wrongCount}もんを ときなおして せいかいしたら つぎの かいへ いけるよ！`;
+                primaryBtn.textContent = `まちがえた ${wrongCount}もんを ときなおす！ 🔄`;
+                primaryBtn.dataset.action = 'reviewWrong';
             }
 
             // 進行状況を保存
@@ -1108,6 +1294,8 @@
             const action = document.getElementById('result-primary-btn').dataset.action;
             if (action === 'nextFloor') {
                 startFloor(activeFloor + 1);
+            } else if (action === 'reviewWrong') {
+                startReviewRound();
             } else if (action === 'retryFloor') {
                 startFloor(activeFloor);
             } else {
